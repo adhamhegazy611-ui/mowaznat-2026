@@ -52,6 +52,44 @@ function stats(d) {
   return { n, mean: r2(m), median: r2(md), sd: r2(sd), p10: r2(q(d, 0.1)), p90: r2(q(d, 0.9)), gt1: r2(100 * d.filter((x) => Math.abs(x - md) > 1).length / n), gt2: r2(100 * d.filter((x) => Math.abs(x - md) > 2).length / n) };
 }
 // buf = ملف DWG. بيرجع مقارنة كل سطح بالـ DEM + أنسب نظام إحداثيات
+// pts: [lat, lon, z (EGM2008), date, rgt, beam]
+// لكل كمية (سطح فرق = تصميم − أساس): نقط القمر جوه منطقة الحفر وجوه منطقة الردم، والفرق (القمر − الأساس)
+// + نقط معايرة: جوه الأرض الطبيعية وبره التصميم (أرض محدش لمسها) — بتشيل أي فرق ثابت في الروبير
+function cutFillCheck(S, ss, pts, toXY) {
+  const links = S.volumeLinks(ss).filter((l) => l.base && l.comp);
+  if (!links.length) return { note: 'مفيش سطح فرق مربوط بأرض طبيعية وتصميم' };
+  const NGL = /ngl|n\.g\.l|eg\b|exist|natural|ground|طبيع|موجود|ارض|أرض/i;
+  const bases = [...new Set(links.map((l) => l.base))];
+  const ngl = bases.find((s) => NGL.test(s.name) && !/\+/.test(s.name)) || bases.find((s) => NGL.test(s.name)) || bases.slice().sort((a, b) => b.area - a.area)[0];
+  const zN = S.tinLookup(ngl.tin), XY = pts.map((p) => toXY(p[1], p[0]));
+  const zf = new Map(); const look = (s) => { if (!zf.has(s)) zf.set(s, S.tinLookup(s.tin)); return zf.get(s); };
+  // المعايرة: جوه سطح الأرض الطبيعية وبره كل التصميمات
+  const comps = [...new Set(links.map((l) => l.comp))];
+  const calib = {};
+  pts.forEach((p, i) => {
+    const zn = zN(XY[i][0], XY[i][1]); if (zn == null) return;
+    if (comps.some((c) => look(c)(XY[i][0], XY[i][1]) != null)) return;
+    (calib[p[3]] || (calib[p[3]] = [])).push(p[2] - zn);
+  });
+  const med = (a) => r2(q(a, 0.5));
+  const out = { ngl: ngl.name, calib: Object.fromEntries(Object.entries(calib).map(([k, v]) => [k, [v.length, med(v)]])), links: [] };
+  // الكميات: أكبر 4 أسطح فرق
+  const volOf = (t) => { let c = 0, f = 0, ca = 0, fa = 0; const V = t.V; for (const T of t.T) { const a = V[T[0]], b = V[T[1]], d = V[T[2]]; const A = Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1])) / 2, z = (a[2] + b[2] + d[2]) / 3; if (z > 0.005) { f += A * z; fa += A; } else if (z < -0.005) { c -= A * z; ca += A; } } return { cut: c, fill: f, cutA: ca, fillA: fa }; };
+  const L2 = links.map((l) => ({ l, v: volOf(l.vol.tin) })).sort((a, b) => (b.v.cut + b.v.fill) - (a.v.cut + a.v.fill)).slice(0, 4);
+  for (const { l, v } of L2) {
+    const zb = look(l.base), zc = look(l.comp), by = {};
+    pts.forEach((p, i) => {
+      const x = XY[i][0], y = XY[i][1], b = zb(x, y), c = zc(x, y); if (b == null || c == null) return;
+      if (l.base !== ngl) { const n = zN(x, y); if (n == null || Math.abs(n - b) > 0.05) return; } // الأساس هنا لازم يبقى هو الأرض الطبيعية نفسها
+      const dz = c - b, zone = dz > 0.05 ? 'fill' : dz < -0.05 ? 'cut' : null; if (!zone) return;
+      const o = by[p[3]] || (by[p[3]] = { cut: [], fill: [] }); o[zone].push(p[2] - b);
+    });
+    out.links.push({ vol: l.vol.name, base: l.base.name, comp: l.comp.name, cut: Math.round(v.cut), fill: Math.round(v.fill), cutA: Math.round(v.cutA), fillA: Math.round(v.fillA),
+      byDate: Object.fromEntries(Object.entries(by).map(([k, o]) => [k, { cut: o.cut.length ? [o.cut.length, med(o.cut)] : null, fill: o.fill.length ? [o.fill.length, med(o.fill)] : null }])) });
+  }
+  return out;
+}
+
 async function demCheck(buf, groups) {
   const t0 = Date.now(); const { proj4, GT } = deps();
   const S = require('../api/_lib/surf.js'), f = '/tmp/dem_in.dwg'; fs.writeFileSync(f, buf);
@@ -125,9 +163,12 @@ async function demCheck(buf, groups) {
       }
     }
     res.is2 = is2;
+    // مراجعة الحفر والردم: هل الأرض الطبيعية في اللوحة واطية في الردم / عالية في الحفر عن الحقيقة؟
+    try { res.cf = cutFillCheck(S, ss, J.pts20 && J.pts20.length ? J.pts20 : J.pts.map((p2) => [p2[0], p2[1], p2[2], p2[3], p2[4], p2[6]]), (lo, la) => proj4('WGS84', best.def, [lo, la])); is2.n20 = (J.pts20 || []).length; }
+    catch (e) { res.cf = { err: String(e && e.message || e).slice(0, 300) }; }
   } catch (e) { res.is2 = { err: String(e && e.message || e).slice(0, 300) }; }
   const c0 = proj4(best.def, 'WGS84', [rp[0][0], rp[0][1]]); res.at = [r2(c0[1]), r2(c0[0])];
   res.ms = Date.now() - t0;
   return res;
 }
-module.exports = { demCheck };
+module.exports = { demCheck, __cf: cutFillCheck };

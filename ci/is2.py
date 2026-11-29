@@ -2,7 +2,7 @@
 # المدخل: /tmp/is2_in.json = {"bbox":[lon0,lat0,lon1,lat1], "urls":[...]}
 # المخرج: /tmp/is2_out.json = نقط الأرض [lat, lon, ارتفاع EGM2008, التاريخ, المسار، الارتفاع فوق الإليبسويد]
 import json, os, traceback, datetime
-out = {"pts": [], "err": None, "files": 0, "fail": 0}
+out = {"pts": [], "pts20": [], "err": None, "files": 0, "fail": 0}
 try:
     import numpy as np, h5py, pyproj, requests, concurrent.futures as cf
     inp = json.load(open('/tmp/is2_in.json')); x0, y0, x1, y1 = inp["bbox"]
@@ -36,6 +36,21 @@ try:
                     idx = np.where(m)[0]
                     hz = h[b + "/land_segments/terrain/h_te_best_fit"][idx[0]:idx[-1] + 1][idx - idx[0]]
                     dt = h[b + "/land_segments/delta_time"][idx[0]:idx[-1] + 1][idx - idx[0]]
+                    # نقط كل 20م (5 جوه كل 100م) — أكتر 5 مرات على نفس المسار
+                    try:
+                        L = b + "/land_segments/"
+                        la2 = h[L + "latitude_20m"][idx[0]:idx[-1] + 1][idx - idx[0]]; lo2 = h[L + "longitude_20m"][idx[0]:idx[-1] + 1][idx - idx[0]]
+                        hz2 = h[L + "terrain/h_te_best_fit_20m"][idx[0]:idx[-1] + 1][idx - idx[0]]
+                        for k in range(len(idx)):
+                            d = (datetime.datetime(1980, 1, 6) + datetime.timedelta(seconds=gps + float(dt[k]))).strftime("%Y-%m-%d")
+                            for j in range(hz2.shape[1]):
+                                z2, a2, o2 = float(hz2[k, j]), float(la2[k, j]), float(lo2[k, j])
+                                if not (abs(z2) < 9000 and abs(a2) <= 90 and abs(o2) <= 180): continue
+                                if not (y0 <= a2 <= y1 and x0 <= o2 <= x1): continue
+                                _, _, zo2 = tr.transform(o2, a2, z2)
+                                out["pts20"].append([a2, o2, round(float(zo2), 3), d, rgt, b])
+                    except Exception as e:
+                        out["err20"] = str(e)[:200]
                     for k, i in enumerate(idx):
                         z = float(hz[k])
                         if not (abs(z) < 9000): continue
@@ -50,4 +65,4 @@ try:
 except Exception as e:
     out["err"] = (str(e) + " | " + traceback.format_exc()[-300:])[:600]
 json.dump(out, open('/tmp/is2_out.json', 'w'))
-print("is2 points", len(out["pts"]), "files", out["files"], "fail", out["fail"])
+print("is2 points", len(out["pts"]), "pts20", len(out["pts20"]), "files", out["files"], "fail", out["fail"])

@@ -314,6 +314,44 @@ function aeaVolume(A, B, L) {
 }
 
 // مجموعات للحصر: كل سطح فرق = مجموعة «surface» فيها الردم والحفر + شبكة ألوان للعرض
+// منسوب سطح عند نقط معيّنة بس (من غير فهرس للسطح كله — أخف في اللوح الكبيرة)
+function zAtPoints(tin, pts, c = 10) {
+  const out = new Array(pts.length).fill(null), M = new Map(), key = (i, j) => i * 1e7 + j;
+  pts.forEach((q, n) => { const k = key(Math.floor(q[0] / c), Math.floor(q[1] / c)); const a = M.get(k); if (a) a.push(n); else M.set(k, [n]); });
+  const { V, T } = tin;
+  for (const t of T) { const a = V[t[0]], b = V[t[1]], d = V[t[2]];
+    const i0 = Math.floor(Math.min(a[0], b[0], d[0]) / c), i1 = Math.floor(Math.max(a[0], b[0], d[0]) / c), j0 = Math.floor(Math.min(a[1], b[1], d[1]) / c), j1 = Math.floor(Math.max(a[1], b[1], d[1]) / c);
+    if ((i1 - i0 + 1) * (j1 - j0 + 1) > 400) continue;
+    const det = (b[1] - d[1]) * (a[0] - d[0]) + (d[0] - b[0]) * (a[1] - d[1]); if (!det) continue;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const L = M.get(key(i, j)); if (!L) continue;
+      for (const n of L) { if (out[n] != null) continue; const x = pts[n][0], y = pts[n][1];
+        const l1 = ((b[1] - d[1]) * (x - d[0]) + (d[0] - b[0]) * (y - d[1])) / det, l2 = ((d[1] - a[1]) * (x - d[0]) + (a[0] - d[0]) * (y - d[1])) / det, l3 = 1 - l1 - l2;
+        if (l1 >= -1e-9 && l2 >= -1e-9 && l3 >= -1e-9) out[n] = l1 * a[2] + l2 * b[2] + l3 * d[2]; } } }
+  return out;
+}
+// سطح الفرق في Civil معمول بين أنهي سطحين؟ بنجرب كل سطحين: منسوب سطح الفرق لازم = (المقارنة − الأساس) في كل نقطة
+// النتيجة: الأساس (Base = الأرض الطبيعية/الحالية) والمقارنة (Comparison = التصميم) بالظبط زي ما المصمم عاملهم
+function volumeLinks(ss) {
+  const T = ss.filter((s) => !s.volume && s.tin && s.tin.T && s.tin.T.length), links = [];
+  if (T.length < 2) return links;
+  for (const v of ss.filter((s) => s.volume)) {
+    let P; if (v.tin && v.tin.T) { const u = new Set(); v.tin.T.forEach((t) => t.forEach((i) => u.add(i))); P = [...u].map((i) => v.tin.V[i]); } else P = (v._v && v._v.P) || [];
+    if (P.length < 20) continue; const st = Math.max(1, Math.floor(P.length / 400)), pts = P.filter((_, k) => k % st === 0);
+    const Z = new Map(); T.forEach((A) => { try { Z.set(A, zAtPoints(A.tin, pts)); } catch (e) { /* */ } });
+    const ok = [];
+    for (const A of T) for (const B of T) { if (A === B || !Z.has(A) || !Z.has(B)) continue; const za = Z.get(A), zb = Z.get(B), r = [];
+      pts.forEach((q, n) => { if (za[n] != null && zb[n] != null) r.push(Math.abs(q[2] - (zb[n] - za[n]))); });
+      if (r.length < 0.6 * pts.length) continue; r.sort((x, y) => x - y);
+      if (r[r.length >> 1] < 0.01 && r[Math.floor(r.length * 0.9)] < 0.05) ok.push({ A, B, cov: r.length / pts.length }); }
+    if (!ok.length) continue;
+    ok.sort((x, y) => (y.cov - x.cov > 0.02 ? 1 : x.cov - y.cov > 0.02 ? -1 : (x.A.area + x.B.area) - (y.A.area + y.B.area)));
+    // لو أكتر من أساس بيدي نفس الرقم (سطحين متطابقين في المكان ده، زي NGL و NGL بعد إزالة المخلفات) — الاتنين أرض
+    const bases = [...new Set(ok.filter((o) => o.B === ok[0].B && ok[0].cov - o.cov <= 0.02).map((o) => o.A))].sort((x, y) => y.area - x.area);
+    links.push({ vol: v, base: bases[0], bases, comp: ok[0].B });
+  }
+  return links;
+}
+// مجموعات للحصر: كل سطح فرق = مجموعة «surface» فيها الردم والحفر + شبكة ألوان للعرض
 function surfaceGroups(src, origin) {
   const ss = surfaces(src), out = [], vols = ss.filter((s) => s.volume && s.exact), other = ss.length - vols.length; // سطح الفرق التقريبي (ماتقراش بالمثلثات الأصلية) مابيظهرش خالص
   const R = (q) => Math.round(q * 100) / 100;
@@ -381,4 +419,4 @@ function civilCounts(J) {
   return n;
 }
 
-module.exports = { civilCounts, surfaces, surfaceGroups, decodePoints, volumeOf, decodeTin, tinVolume, s2s, scanDwgJson, scanDwgStream, tinName, tinLookup };
+module.exports = { volumeLinks, zAtPoints, civilCounts, surfaces, surfaceGroups, decodePoints, volumeOf, decodeTin, tinVolume, s2s, scanDwgJson, scanDwgStream, tinName, tinLookup };
