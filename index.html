@@ -1396,7 +1396,7 @@ async function loadAdmin(uid) {
   }
   if (err) { setTimeout(() => sb.auth.getSession().then(({ data: d }) => d.session && loadAdmin(d.session.user.id)), 5000); return; }
   IS_ADMIN = !!(data && data.role === 'admin');
-  IS_QT = !!(IS_ADMIN && data.username === 'adham_hegazy33'); // حصر الكميات لحساب أدهم حجازي بس
+  IS_QT = !!(IS_ADMIN && ['adham_hegazy33', 'tasmemat2026'].includes(data.username)); // حصر الكميات لحساب أدهم حجازي وحساب التصميمات
   $('reqBtn').classList.toggle('hidden', !IS_ADMIN);
   $('paCard').hidden = !IS_ADMIN;
   $('qtCard').hidden = !IS_QT; if (!IS_QT && !IS_ADMIN) closeQT();
