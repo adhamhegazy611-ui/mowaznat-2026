@@ -37,7 +37,50 @@ export async function buildCropped(PDFLib: any, bytes: ArrayBuffer, keep: { i: n
   return out.save()
 }
 
-type Pg = { vp: any; thumb: string }
+/** تنضيف السكان: الخلفية الرمادي/الصفرا تبقى بيضا، والكتابة تغمق وتوضح (بنفس النسبة لكل لون فالأختام بتفضل بألوانها) */
+export function enhance(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const img = ctx.getImageData(0, 0, w, h), d = img.data, n = w * h
+  const hist = new Uint32Array(256), step = Math.max(1, Math.floor(n / 200000))
+  let cnt = 0
+  for (let i = 0; i < n; i += step) { const k = i * 4; hist[(d[k] * 77 + d[k + 1] * 150 + d[k + 2] * 29) >> 8]++; cnt++ }
+  const pct = (q: number) => { let a = 0; for (let v = 0; v < 256; v++) { a += hist[v]; if (a >= q * cnt) return v } return 255 }
+  // الخلفية = أغلب الصفحة؛ الأسود = أغمق كتابة
+  const W = Math.max(150, Math.min(250, pct(0.5) - 10)), B = Math.min(pct(0.01), W - 90)
+  const lut = new Uint8ClampedArray(256)
+  for (let v = 0; v < 256; v++) { const t = Math.max(0, Math.min(1, (v - B) / (W - B))); lut[v] = Math.round(255 * Math.pow(t, 1.4)) }
+  for (let k = 0; k < d.length; k += 4) { d[k] = lut[d[k]]; d[k + 1] = lut[d[k + 1]]; d[k + 2] = lut[d[k + 2]] }
+  ctx.putImageData(img, 0, 0)
+}
+
+/** نسخة صور: كل صفحة بتترسم بدقة كويسة، بتتقص، وبتتنضف ألوانها — للسكانات */
+async function buildEnhanced(PDFLib: any, doc: any, keep: { i: number; box?: Box | null }[], onStep?: (k: number) => void): Promise<Uint8Array> {
+  const out = await PDFLib.PDFDocument.create()
+  for (let k = 0; k < keep.length; k++) {
+    onStep?.(k)
+    const p = await doc.getPage(keep[k].i + 1), vp1 = p.getViewport({ scale: 1 })
+    const s = Math.min(3, 2200 / Math.max(vp1.width, vp1.height)), vp = p.getViewport({ scale: s })
+    const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height)
+    const cx = c.getContext('2d')!; cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height)
+    await p.render({ canvas: c, canvasContext: cx, viewport: vp }).promise
+    let [x, y, w, h] = [0, 0, c.width, c.height]
+    const b = keep[k].box
+    if (b) {
+      const a1 = vp.convertToViewportPoint(b[0], b[1]), a2 = vp.convertToViewportPoint(b[2], b[3])
+      x = Math.max(0, Math.floor(Math.min(a1[0], a2[0]))); y = Math.max(0, Math.floor(Math.min(a1[1], a2[1])))
+      w = Math.min(c.width - x, Math.ceil(Math.abs(a2[0] - a1[0]))); h = Math.min(c.height - y, Math.ceil(Math.abs(a2[1] - a1[1])))
+    }
+    const o = document.createElement('canvas'); o.width = w; o.height = h
+    const ox = o.getContext('2d')!; ox.drawImage(c, x, y, w, h, 0, 0, w, h)
+    enhance(ox, w, h)
+    const blob: Blob = await new Promise((r) => o.toBlob((bb) => r(bb!), 'image/jpeg', 0.85))
+    const jpg = await out.embedJpg(await blob.arrayBuffer())
+    const pg = out.addPage([w / s, h / s])
+    pg.drawImage(jpg, { x: 0, y: 0, width: w / s, height: h / s })
+  }
+  return out.save()
+}
+
+type Pg = { vp: any; thumb: string; thumbC: string }
 
 function Cropper({ bytes, name, done }: { bytes: ArrayBuffer; name: string; done: (f: File | null) => void }) {
   const [err, setErr] = useState('')
@@ -46,6 +89,8 @@ function Cropper({ bytes, name, done }: { bytes: ArrayBuffer; name: string; done
   const [boxes, setBoxes] = useState<(Box | null)[]>([])
   const [cur, setCur] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [clean, setClean] = useState(true) // تحسين الألوان
+  const [prog, setProg] = useState('')
   const doc = useRef<any>(null)
   const lib = useRef<any>(null)
   const cv = useRef<HTMLCanvasElement>(null)
@@ -71,8 +116,10 @@ function Cropper({ bytes, name, done }: { bytes: ArrayBuffer; name: string; done
           const vp = p.getViewport({ scale: 1 })
           const t = p.getViewport({ scale: 110 / vp.width })
           const c = document.createElement('canvas'); c.width = Math.ceil(t.width); c.height = Math.ceil(t.height)
-          await p.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: t }).promise
-          list.push({ vp, thumb: c.toDataURL('image/jpeg', 0.7) })
+          const tx = c.getContext('2d')!; tx.fillStyle = '#fff'; tx.fillRect(0, 0, c.width, c.height)
+          await p.render({ canvas: c, canvasContext: tx, viewport: t }).promise
+          const raw = c.toDataURL('image/jpeg', 0.7); enhance(tx, c.width, c.height)
+          list.push({ vp, thumb: raw, thumbC: c.toDataURL('image/jpeg', 0.7) })
           if (i === 1 || i % 5 === 0 || i === n) setPages([...list])
         }
       } catch (e) {
@@ -94,11 +141,13 @@ function Cropper({ bytes, name, done }: { bytes: ArrayBuffer; name: string; done
       const vp = p.getViewport({ scale: s * (window.devicePixelRatio || 1) })
       const c = cv.current; c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height)
       c.style.width = vp1.width * s + 'px'; c.style.height = vp1.height * s + 'px'
-      await p.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: vp }).promise
+      const cx = c.getContext('2d')!; cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height)
+      await p.render({ canvas: c, canvasContext: cx, viewport: vp }).promise
+      if (clean) enhance(cx, c.width, c.height)
       if (!dead) setScale(s)
     })().catch(() => {})
     return () => { dead = true }
-  }, [cur, pages.length > cur])
+  }, [cur, pages.length > cur, clean])
 
   const vp = pages[cur]?.vp
   // تحويل بين بكسل الشاشة وإحداثيات الـ PDF (pdf.js بيحسب الدوران والإزاحة)
@@ -122,7 +171,8 @@ function Cropper({ bytes, name, done }: { bytes: ArrayBuffer; name: string; done
     if (!nKeep) return setErr('اختار صفحة واحدة على الأقل')
     setBusy(true); setErr('')
     try {
-      const out = await buildCropped(lib.current, bytes, keep.map((k, i) => (k ? { i, box: boxes[i] } : null)).filter((x): x is { i: number; box: Box | null } => !!x))
+      const K = keep.map((k, i) => (k ? { i, box: boxes[i] } : null)).filter((x): x is { i: number; box: Box | null } => !!x)
+      const out = clean ? await buildEnhanced(lib.current, doc.current, K, (k) => setProg('صفحة ' + (k + 1) + ' من ' + K.length)) : await buildCropped(lib.current, bytes, K)
       const base = name.replace(/\.pdf$/i, '').replace(/\s*\(مقصوص\)$/, '')
       done(new File([out], base + ' (مقصوص).pdf', { type: 'application/pdf' }))
     } catch (e) {
@@ -137,9 +187,12 @@ function Cropper({ bytes, name, done }: { bytes: ArrayBuffer; name: string; done
     <div className="sv-back">
       <div className="sv" style={{ width: 'min(1300px,100%)', height: '96vh' }}>
         <div className="sv-hd" style={{ flexWrap: 'wrap' }}>
-          <b>✂️ قص الـ PDF</b>
+          <b>✂️ تجهيز الـ PDF</b>
           <span style={{ fontSize: 13, color: '#5b6b63' }}>علّم على الصفحات اللي عايزها، واسحب بالماوس على الصفحة عشان تحدد الجزء اللي هيفضل</span>
           <div style={{ display: 'flex', gap: 6, marginInlineStart: 'auto', flexWrap: 'wrap' }}>
+            <label className="btn small" style={{ cursor: 'pointer', background: clean ? '#e7f5ec' : undefined, borderColor: clean ? '#1d7a45' : undefined }} title="الخلفية تبقى بيضا والكتابة تغمق">
+              <input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} style={{ marginInlineEnd: 4 }} />✨ تحسين الألوان
+            </label>
             <button type="button" className="btn small" onClick={() => setKeep(keep.map(() => true))}>كل الصفحات</button>
             <button type="button" className="btn small" onClick={() => setKeep(keep.map(() => false))}>ولا صفحة</button>
             <button type="button" className="btn small" disabled={!boxes[cur]} onClick={() => setBoxes((B) => B.map((x, i) => (i === cur ? null : x)))}>مسح القص</button>
@@ -153,7 +206,7 @@ function Cropper({ bytes, name, done }: { bytes: ArrayBuffer; name: string; done
             {pages.map((p, i) => (
               <div key={i} onClick={() => setCur(i)}
                 style={{ marginBottom: 8, padding: 4, borderRadius: 8, cursor: 'pointer', border: '2px solid ' + (i === cur ? '#1d7a45' : 'transparent'), opacity: keep[i] ? 1 : 0.4, background: '#fff' }}>
-                <img src={p.thumb} alt="" style={{ width: '100%', display: 'block' }} />
+                <img src={clean ? p.thumbC : p.thumb} alt="" style={{ width: '100%', display: 'block' }} />
                 <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12, marginTop: 3 }} onClick={(e) => e.stopPropagation()}>
                   <input type="checkbox" checked={!!keep[i]} onChange={(e) => setKeep(keep.map((k, j) => (j === i ? e.target.checked : k)))} />
                   صفحة {i + 1}{boxes[i] ? ' ✂️' : ''}
@@ -174,7 +227,7 @@ function Cropper({ bytes, name, done }: { bytes: ArrayBuffer; name: string; done
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 12px', borderTop: '1px solid #dfe5e1', flexWrap: 'wrap' }}>
           <span style={{ fontSize: 13 }}>{nKeep} من {keep.length} صفحة · {boxes.filter((b, i) => b && keep[i]).length} مقصوصة</span>
           <button type="button" className="btn small" style={{ marginInlineStart: 'auto' }} onClick={() => done(null)}>إلغاء</button>
-          <button type="button" className="btn small primary" disabled={busy || !pages.length} onClick={() => void finish()}>{busy ? '⏳ بيعمل الملف…' : '✓ تمام'}</button>
+          <button type="button" className="btn small primary" disabled={busy || !pages.length} onClick={() => void finish()}>{busy ? '⏳ بيعمل الملف… ' + prog : '✓ تمام'}</button>
         </div>
       </div>
     </div>
