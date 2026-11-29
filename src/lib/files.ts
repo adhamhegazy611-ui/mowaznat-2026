@@ -12,6 +12,16 @@ export async function openSheet(path: string, name?: string | null) {
   a.remove()
 }
 
+/** بيفتح PDF الموازنة في تاب جديد (عرض، مش تنزيل) */
+export async function openPdf(path: string, name?: string | null) {
+  const w = window.open('', '_blank') // بنفتح التاب الأول عشان المتصفح مايمنعهوش
+  try {
+    const url = await api.sheetUrl(path, name || '', false)
+    if (w) w.location.href = url
+    else window.location.href = url
+  } catch (e) { if (w) w.close(); throw e }
+}
+
 export const isUrl = (v: string) => /^\s*https?:\/\//i.test(v)
 
 export function fileKind(url: string): { tag: string; label: string; cls: string } {

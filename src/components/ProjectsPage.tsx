@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { COLUMNS, cellBg, emptyProject, type Column, type FieldKey } from '../lib/columns'
 import type { Mark, Project, Reviewer } from '../lib/types'
 import { BLANK, QUICK_LABEL, quickPass, type QuickKey, computeTotals, copyText, displayValue, fmtDate, fmtNum, loadPref, normalize, savePref } from '../lib/util'
-import { isUrl, fileKind, openSheet } from '../lib/files'
+import { isUrl, fileKind, openSheet, openPdf } from '../lib/files'
 import { viewSheet } from './SheetViewer'
 import { editSheet } from './SheetEditor'
 import { exportToExcel } from '../lib/exportExcel'
@@ -142,9 +142,17 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
         return fmtNum(v as number)
       case 'date':
         return fmtDate(v as string)
-      case 'path':
+      case 'path': {
+        const pdf = p.pdf_path ? (
+          <a className="file-link pdf" href="#" title={p.pdf_name ?? 'PDF الموازنة'}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); openPdf(p.pdf_path!, p.pdf_name).catch((x) => toast((x as Error).message)) }}>
+            <span className="fi">PDF</span>PDF
+          </a>
+        ) : null
+        const withPdf = (el: JSX.Element | null) => (pdf ? <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>{el}{pdf}</span> : el)
         if (p.sheet_path) {
           return (
+            <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             <a className="file-link xls" href="#" title={p.sheet_name ?? 'شيت الموازنة'}
               onClick={(e) => {
                 e.preventDefault()
@@ -153,18 +161,20 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
               }}>
               <span className="fi">XLS</span>فتح الشيت
             </a>
+            {pdf}
+            </span>
           )
         }
         if (v && isUrl(v as string)) {
           const k = fileKind(v as string)
-          return (
+          return withPdf(
             <a className={'file-link ' + k.cls} href={(v as string).trim()} target="_blank" rel="noopener noreferrer"
               title={v as string} onClick={(e) => e.stopPropagation()}>
               <span className="fi">{k.tag}</span>{k.label}
             </a>
           )
         }
-        return v ? (
+        return withPdf(v ? (
           <div className="path" title={v as string}>
             <span>{String(v).split(/[\\/]/).pop()}</span>
             <button
@@ -178,7 +188,8 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
               نسخ
             </button>
           </div>
-        ) : null
+        ) : null)
+      }
       case 'longtext':
         return v ? <div className="clamp" title={v as string}>{v as string}</div> : null
       case 'text':

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { isUrl, openSheet } from '../lib/files'
+import { isUrl, openSheet, openPdf } from '../lib/files'
 import { viewSheet } from './SheetViewer'
 import { editSheet } from './SheetEditor'
 import {
@@ -80,6 +80,8 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
   // شيت الموازنة: ملف جديد مستني الحفظ، أو طلب شيل الشيت الحالي
   const [sheetFile, setSheetFile] = useState<File | null>(null)
   const [dropSheet, setDropSheet] = useState(false)
+  const [pdfFile, setPdfFile] = useState<File | null>(null)
+  const [dropPdf, setDropPdf] = useState(false)
   const isNew = !('id' in d) || !d.id
   const ro = !canEdit
 
@@ -128,6 +130,15 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
       } else if (dropSheet && oldPath) {
         await api.patchProject(saved.id, { sheet_path: null, sheet_name: null })
         await api.removeSheet(oldPath).catch(() => {})
+      }
+      const oldPdf = (initial as Project).pdf_path ?? null
+      if (pdfFile) {
+        const path = await api.uploadSheet(saved.id, pdfFile)
+        await api.patchProject(saved.id, { pdf_path: path, pdf_name: pdfFile.name })
+        if (oldPdf) await api.removeSheet(oldPdf).catch(() => {})
+      } else if (dropPdf && oldPdf) {
+        await api.patchProject(saved.id, { pdf_path: null, pdf_name: null })
+        await api.removeSheet(oldPdf).catch(() => {})
       }
       onSaved(isNew ? 'اتضاف المشروع ✓' : 'اتحفظت التعديلات ✓')
     } catch (e) {
@@ -353,6 +364,42 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
                       {!ro && (sheetFile || (d.sheet_path && !dropSheet)) && (
                         <button type="button" className="btn small" onClick={() => { if (sheetFile) setSheetFile(null); else setDropSheet(true) }}>
                           {sheetFile ? 'إلغاء' : 'شيل الشيت'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="field wide">
+                    <div className="lab">PDF الموازنة<span className="x">نسخة PDF من نفس الموازنة — بتظهر جنب «فتح الشيت»</span></div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                      {pdfFile ? (
+                        <span className="file-link pdf"><span className="fi">PDF</span>{pdfFile.name} — هيترفع لما تحفظ</span>
+                      ) : d.pdf_path && !dropPdf ? (
+                        <a className="file-link pdf" href="#" title="فتح الـ PDF"
+                          onClick={(e) => { e.preventDefault(); openPdf(d.pdf_path!, d.pdf_name).catch((x) => setErr((x as Error).message)) }}>
+                          <span className="fi">PDF</span>{d.pdf_name || 'فتح الـ PDF'}
+                        </a>
+                      ) : (
+                        <span style={{ color: 'var(--ink-3)', fontSize: 13 }}>{dropPdf ? 'الـ PDF هيتشال لما تحفظ' : 'مفيش PDF مرفوع'}</span>
+                      )}
+                      {!ro && (
+                        <label className="btn small" style={{ cursor: 'pointer' }}>
+                          {d.pdf_path || pdfFile ? 'تغيير الـ PDF' : 'رفع PDF'}
+                          <input type="file" hidden accept=".pdf,application/pdf"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0]
+                              e.target.value = ''
+                              if (!f) return
+                              if (!/\.pdf$/i.test(f.name)) return setErr('اختار ملف PDF')
+                              if (f.size > 50 * 1024 * 1024) return setErr('الـ PDF أكبر من 50 ميجا')
+                              setErr('')
+                              setPdfFile(f)
+                              setDropPdf(false)
+                            }} />
+                        </label>
+                      )}
+                      {!ro && (pdfFile || (d.pdf_path && !dropPdf)) && (
+                        <button type="button" className="btn small" onClick={() => { if (pdfFile) setPdfFile(null); else setDropPdf(true) }}>
+                          {pdfFile ? 'إلغاء' : 'شيل الـ PDF'}
                         </button>
                       )}
                     </div>

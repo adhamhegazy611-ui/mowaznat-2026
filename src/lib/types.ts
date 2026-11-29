@@ -32,6 +32,9 @@ export interface Project {
   /** شيت الموازنة المرفوع على الموقع (مسار في التخزين + اسم الملف الأصلي) */
   sheet_path?: string | null
   sheet_name?: string | null
+  /** نسخة PDF من الموازنة (مسار في التخزين + اسم الملف الأصلي) */
+  pdf_path?: string | null
+  pdf_name?: string | null
   colors: Partial<Record<keyof Project, CellColor>>
   updated_at?: string
 }

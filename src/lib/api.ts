@@ -220,7 +220,7 @@ function supabaseApi(sb: SupabaseClient): Api {
       return { at: new Date().toISOString(), ok: true, summary: x.summary as string }
     },
     async uploadSheet(projectId, file) {
-      const ext = (file.name.match(/\.(xlsx|xlsm|xls|xlsb|csv)$/i)?.[1] ?? 'xlsx').toLowerCase()
+      const ext = (file.name.match(/\.(xlsx|xlsm|xls|xlsb|csv|pdf)$/i)?.[1] ?? 'xlsx').toLowerCase()
       const path = projectId + '/' + Date.now() + '.' + ext
       const { error } = await sb.storage.from('mz').upload(path, file, { contentType: file.type || 'application/octet-stream' })
       if (error) throw new Error(/row-level|policy|unauthorized/i.test(error.message) ? 'مش مسموحلك ترفع شيت للمشروع ده' : error.message)
