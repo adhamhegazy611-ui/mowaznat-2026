@@ -132,19 +132,25 @@ function hatchPaths(g) {
   return paths;
 }
 // مساحة even-odd لمجموعة حلقات (بالـ sweep على x) — لكل هاتش لوحده، وللاتحاد بين الهاتشات
-function sweepArea(edges, nH) {
+function sweepArea(edges, nH, nL) {
+  // كل حد (loop) ليه إشارة زي حساب مساحة الهاتش نفسه (+ يتملا، − فتحة، 0 جزيرة جوه فتحة مش متملية):
+  // النقطة جوه الهاتش لو مجموع إشارات الحدود اللي حواليها > 0 — نفس قاعدة AutoCAD للجزر بدل الزوجي/الفردي
   const xs = [...new Set(edges.flatMap((e) => [e[0], e[2]]))].sort((p, q) => p - q); edges.sort((p, q) => p[0] - q[0]);
-  let act = [], k = 0, eo = 0, un = 0; const par = new Uint8Array(nH);
+  let act = [], k = 0, eo = 0, un = 0; const cov = new Int32Array(nH), inL = new Uint8Array(nL || 1);
   for (let i = 0; i + 1 < xs.length; i++) {
     const x0 = xs[i], x1 = xs[i + 1], xm = (x0 + x1) / 2; while (k < edges.length && edges[k][0] <= xm) { act.push(edges[k]); k++; } act = act.filter((e) => e[2] > xm);
-    const cr = act.map((e) => [e[1] + (e[3] - e[1]) * (xm - e[0]) / (e[2] - e[0]), e[4]]).sort((p, q) => p[0] - q[0]);
-    par.fill(0); let c = 0, prev = 0, Le = 0, Lu = 0;
-    for (const [y, h] of cr) { if (c > 0) { Lu += y - prev; Le += (y - prev) * c; } c += par[h] ? -1 : 1; par[h] ^= 1; prev = y; }
+    const cr = act.map((e) => [e[1] + (e[3] - e[1]) * (xm - e[0]) / (e[2] - e[0]), e[4], e[5], e[6]]).sort((p, q) => p[0] - q[0]);
+    cov.fill(0); inL.fill(0); let c = 0, prev = 0, Le = 0, Lu = 0;
+    for (const [y, h, sg, li] of cr) {
+      if (c > 0) { Lu += y - prev; Le += (y - prev) * c; }
+      const was = cov[h] > 0; inL[li] ^= 1; cov[h] += inL[li] ? sg : -sg; const now = cov[h] > 0;
+      if (now !== was) c += now ? 1 : -1; prev = y;
+    }
     eo += Le * (x1 - x0); un += Lu * (x1 - x0);
   }
   return { eo, un };   // eo = مجموع مساحات الهاتشات، un = الاتحاد
 }
-function hatchOverlap(hatches) {
+function hatchOverlap(hatches, signs) {
   // بس الهاتشات اللي حدودها الخارجية متداخلة
   const bb = hatches.map((ps, i) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; ps.forEach((p) => p.forEach((q) => { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; })); return { i, x0, y0, x1, y1 }; }).sort((a, b) => a.x0 - b.x0);
   const par = bb.map((_, i) => i), f = (i) => (par[i] === i ? i : (par[i] = f(par[i])));
@@ -153,9 +159,9 @@ function hatchOverlap(hatches) {
   let ov = 0;
   for (const ids of comp.values()) {
     if (ids.length < 2) continue;
-    const E = []; ids.forEach((hi, h) => hatches[hi].forEach((L) => { for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; if (a[0] === b[0]) continue; E.push(a[0] < b[0] ? [a[0], a[1], b[0], b[1], h] : [b[0], b[1], a[0], a[1], h]); } }));
+    let nL = 0; const E = []; ids.forEach((hi, h) => hatches[hi].forEach((L, j) => { const sg = signs && signs[hi] ? signs[hi][j] : null, s = sg == null ? (j ? -1 : 1) : sg; if (!s) return; const li = nL++; for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; if (a[0] === b[0]) continue; E.push(a[0] < b[0] ? [a[0], a[1], b[0], b[1], h, s, li] : [b[0], b[1], a[0], a[1], h, s, li]); } }));
     if (E.length > 400000) continue;
-    const r = sweepArea(E, ids.length); ov += Math.max(0, r.eo - r.un);
+    const r = sweepArea(E, ids.length, nL); ov += Math.max(0, r.eo - r.un);
   }
   return ov;
 }
@@ -165,9 +171,9 @@ function hatchArea(paths, style) {
   // المساحة «الدقيقة» من الأقواس بنثق فيها بس لو قريبة من مساحة الحدود المرسومة (لو بعيدة = قراية حدود غلط، زي لوحة انترلوك كيان)
   const areas = paths.map((p) => { const t = Math.abs(sarea(p.pts)); return p.exact != null && isFinite(p.exact) && Math.abs(p.exact - t) <= 0.02 * Math.max(t, 1e-9) + 1e-6 ? p.exact : t; });
   const depth = paths.map((p, j) => { const probe = p.pts.filter((_, i) => i % Math.max(1, Math.floor(p.pts.length / 12)) === 0); return paths.reduce((s, q, m) => { if (m === j) return s; const inn = probe.filter((pt) => inside(pt, q.pts)).length; return s + (inn > probe.length / 2 ? 1 : 0); }, 0); });
-  let net = 0; const parts = [];
-  paths.forEach((p, j) => { const d = depth[j]; const sg = style === 2 ? (d === 0 ? 1 : 0) : style === 1 ? (d === 0 ? 1 : d === 1 ? -1 : 0) : (d % 2 ? -1 : 1); net += sg * areas[j]; if (sg) parts.push({ a: areas[j], hole: sg < 0 }); });
-  return { net, parts, depth };
+  let net = 0; const parts = [], sgs = [];
+  paths.forEach((p, j) => { const d = depth[j]; const sg = style === 2 ? (d === 0 ? 1 : 0) : style === 1 ? (d === 0 ? 1 : d === 1 ? -1 : 0) : (d % 2 ? -1 : 1); sgs.push(sg); net += sg * areas[j]; if (sg) parts.push({ a: areas[j], hole: sg < 0 }); });
+  return { net, parts, depth, sgs };
 }
 
 // نسبة الدهان للخط المتقطع
@@ -258,7 +264,7 @@ function analyze(text, latin1) {
         const gr = G(`H|${layer}|${pat}|${color}${sfx}`, { kind: 'hatch', layer, pat, color, hex: aciHex(color), hid, ...extra });
         gr.n++; gr.area += h.net; lv.hatch++; lv.harea += h.net;
         gr.items.push({ net: +h.net.toFixed(3), parts: h.parts.map((p) => ({ a: +p.a.toFixed(3), hole: p.hole })) });
-        gr.geom.push({ t: 'h', polys: paths.filter((p) => !(p.flag & 8)).map((p) => p.pts) });
+        gr.geom.push({ t: 'h', polys: paths.filter((p) => !(p.flag & 8)).map((p) => p.pts), sg: h.sgs });
         continue;
       }
       if (e.t === 'INSERT') {
@@ -328,7 +334,7 @@ function analyze(text, latin1) {
     // هاتشات فوق بعض في نفس المجموعة: الجزء المتداخل يتحسب مرة واحدة بس (زي مساحة المنطقة المتهشرة فعلاً)
     // خطوط مقفولة جوه بعض (حدود خارجية وجواها حدود داخلية): الداخلي بيتطرح زي جزر الهاتش (Even-Odd)
     if (gr.kind === 'line' && gr.geom.length > 1) { try { const r = nestedLines(gr.geom, gr.items); if (r.holes || r.inner) { gr.areaRaw = +gr.area.toFixed(3); gr.holes = r.holes; gr.inner = r.inner; gr.area = r.area; } } catch (e) { /* */ } }
-    if (gr.kind === 'hatch' && gr.geom.length > 1) { try { const ov = hatchOverlap(gr.geom.map((g) => g.polys)); if (ov > 0.5 && ov > 1e-4 * gr.area) { gr.overlap = +ov.toFixed(3); gr.area -= ov; } } catch (e) { /* */ } }
+    if (gr.kind === 'hatch' && gr.geom.length > 1) { try { const ov = hatchOverlap(gr.geom.map((g) => g.polys), gr.geom.map((g) => g.sg)); if (ov > 0.5 && ov > 1e-4 * gr.area) { gr.overlap = +ov.toFixed(3); gr.area -= ov; } } catch (e) { /* */ } }
     return { ...gr, lt: gr.lt ? [...gr.lt] : undefined, area: +gr.area.toFixed(3), length: +gr.length.toFixed(3), paint: +gr.paint.toFixed(3) };
   });
   if (!isFinite(x0)) { x0 = 0; y0 = 0; x1 = 1; y1 = 1; texts.forEach((t) => ext(t.at)); }
