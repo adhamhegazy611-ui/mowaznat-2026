@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Box = [number, number, number, number] // نقطتين بإحداثيات الـ PDF نفسه (x0, y0, x1, y1)
 const BASE = import.meta.env.BASE_URL || '/'
+const ABS = (p: string) => new URL(BASE + p, location.href).href
 let libs: Promise<{ pdfjs: any; PDFLib: any }> | null = null
 function loadLibs() {
   if (!libs) {
@@ -89,7 +90,7 @@ function Cropper({ bytes, name, done }: { bytes: ArrayBuffer; name: string; done
   const [boxes, setBoxes] = useState<(Box | null)[]>([])
   const [cur, setCur] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [clean, setClean] = useState(true) // تحسين الألوان
+  const [clean, setClean] = useState(false) // تحسين الألوان (اختياري — الأصل بيترفع زي ما هو)
   const [prog, setProg] = useState('')
   const doc = useRef<any>(null)
   const lib = useRef<any>(null)
@@ -105,7 +106,7 @@ function Cropper({ bytes, name, done }: { bytes: ArrayBuffer; name: string; done
       try {
         const { pdfjs, PDFLib } = await loadLibs()
         lib.current = PDFLib
-        const d = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)) }).promise
+        const d = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), wasmUrl: ABS('vendor/pdfjs/wasm/'), iccUrl: ABS('vendor/pdfjs/iccs/'), cMapUrl: ABS('vendor/pdfjs/cmaps/'), cMapPacked: true, standardFontDataUrl: ABS('vendor/pdfjs/standard_fonts/') }).promise
         doc.current = d
         const n = d.numPages
         setKeep(Array(n).fill(true)); setBoxes(Array(n).fill(null))
@@ -187,7 +188,7 @@ function Cropper({ bytes, name, done }: { bytes: ArrayBuffer; name: string; done
     <div className="sv-back">
       <div className="sv" style={{ width: 'min(1300px,100%)', height: '96vh' }}>
         <div className="sv-hd" style={{ flexWrap: 'wrap' }}>
-          <b>✂️ تجهيز الـ PDF</b>
+          <b>✂️ قص الـ PDF</b>
           <span style={{ fontSize: 13, color: '#5b6b63' }}>علّم على الصفحات اللي عايزها، واسحب بالماوس على الصفحة عشان تحدد الجزء اللي هيفضل</span>
           <div style={{ display: 'flex', gap: 6, marginInlineStart: 'auto', flexWrap: 'wrap' }}>
             <label className="btn small" style={{ cursor: 'pointer', background: clean ? '#e7f5ec' : undefined, borderColor: clean ? '#1d7a45' : undefined }} title="الخلفية تبقى بيضا والكتابة تغمق">

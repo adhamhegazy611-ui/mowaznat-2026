@@ -393,9 +393,8 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
                               if (!/\.pdf$/i.test(f.name)) return setErr('اختار ملف PDF')
                               if (f.size > 50 * 1024 * 1024) return setErr('الـ PDF أكبر من 50 ميجا')
                               setErr('')
+                              setPdfFile(f) // بيترفع زي ما هو بالظبط؛ القص من زرار «✂️ قص» لو عايز
                               setDropPdf(false)
-                              // بيفتح شاشة التجهيز على طول: تنضيف ألوان السكان + قص لو عايز (لو لغيت بيترفع زي ما هو)
-                              cropPdf(f, f.name).then((r) => setPdfFile(r || f), () => setPdfFile(f))
                             }} />
                         </label>
                       )}
