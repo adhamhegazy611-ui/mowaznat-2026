@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { isUrl, openSheet, openPdf } from '../lib/files'
 import { viewSheet } from './SheetViewer'
 import { editSheet } from './SheetEditor'
+import { cropPdf } from './PdfCrop'
 import {
   ACTION_SUGGESTIONS,
   BUDGET_STATUS_SUGGESTIONS,
@@ -396,6 +397,25 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
                               setDropPdf(false)
                             }} />
                         </label>
+                      )}
+                      {!ro && (pdfFile || (d.pdf_path && !dropPdf)) && (
+                        <button type="button" className="btn small" title="تختار صفحات معينة أو تقص جزء من الصفحة"
+                          onClick={async () => {
+                            try {
+                              setErr('')
+                              let src: File | ArrayBuffer, nm: string
+                              if (pdfFile) { src = pdfFile; nm = pdfFile.name }
+                              else {
+                                const r = await fetch(await api.sheetUrl(d.pdf_path!, d.pdf_name || '', false))
+                                if (!r.ok) throw new Error('مقدرتش أجيب الـ PDF')
+                                src = await r.arrayBuffer(); nm = d.pdf_name || 'موازنة.pdf'
+                              }
+                              const f = await cropPdf(src, nm)
+                              if (f) { setPdfFile(f); setDropPdf(false) }
+                            } catch (x) { setErr((x as Error).message) }
+                          }}>
+                          ✂️ قص
+                        </button>
                       )}
                       {!ro && (pdfFile || (d.pdf_path && !dropPdf)) && (
                         <button type="button" className="btn small" onClick={() => { if (pdfFile) setPdfFile(null); else setDropPdf(true) }}>
