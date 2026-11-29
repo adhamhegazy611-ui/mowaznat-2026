@@ -6,6 +6,8 @@ import ProjectsPage from './components/ProjectsPage'
 import SummaryPage from './components/SummaryPage'
 import AdminPage from './components/AdminPage'
 import HistoryList from './components/HistoryList'
+import { viewSheet } from './components/SheetViewer'
+import { editSheet } from './components/SheetEditor'
 import type { HistoryEntry } from './lib/types'
 import type { FieldKey } from './lib/columns'
 import type { QuickKey } from './lib/util'
@@ -82,6 +84,19 @@ export default function App() {
     loadReviewers()
     return api.onProjectsChange(loadProjects)
   }, [session, loadProjects, loadReviewers])
+
+  // فتح موازنة مشروع معيّن على طول (من تاب المشاريع في البوابة): ?open=<id>
+  const openId = useRef<string | null>(new URLSearchParams(window.location.search).get('open'))
+  useEffect(() => {
+    if (!session || !projects || !openId.current) return
+    const id = openId.current; openId.current = null
+    try { history.replaceState(history.state, '', window.location.pathname + window.location.hash) } catch { /* */ }
+    const p = projects.find((x) => String(x.id) === id)
+    if (!p) return toast('المشروع ده مش موجود في الموازنات')
+    if (!p.sheet_path) return toast('«' + p.name + '» ملوش شيت موازنة مرفوع')
+    const ed = session.role === 'admin' || session.role === 'editor'
+    if (!(ed && editSheet(p.sheet_path, p.sheet_name, session.role === 'admin'))) viewSheet(p.sheet_path, p.sheet_name, ed)
+  }, [session, projects, toast])
 
   useEffect(() => {
     const h = () => setPage(pageFromHash())
