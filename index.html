@@ -1508,9 +1508,9 @@ function cardClip(i) {
   if (!r.width) return 'inset(45% 35% 45% 35% round 14px)';
   return `inset(${Math.max(0, r.top)}px ${Math.max(0, W - r.right)}px ${Math.max(0, H - r.bottom)}px ${Math.max(0, r.left)}px round 14px)`;
 }
-async function openApp(i, replace) {
+async function openApp(i, replace, q) {
   const app = APPS[i], v = $('view'), wasOpen = !v.classList.contains('hidden');
-  if (wasOpen && CUR === i) return;
+  if (wasOpen && CUR === i && !q) return;
   const ac = getComputedStyle(app.a).getPropertyValue('--c').trim() || '#1e3a66';
   // شاشة التحميل بلون النظام وأيقونته
   v.style.setProperty('--ac', ac); v.style.setProperty('--ac2', mix(ac, '#ffffff', .22));
@@ -1531,7 +1531,7 @@ async function openApp(i, replace) {
   let s = null;
   try { const { data } = await sb.auth.getSession(); s = data.session; } catch (x) {}
   if (CUR !== i) return;
-  let url = app.href;
+  let url = app.href + (q ? (app.href.includes('?') ? '&' : '?') + q : ''); // q: فتح حاجة معيّنة جوه النظام (زي موازنة مشروع)
   if (s) url += '#' + new URLSearchParams({ access_token: s.access_token, refresh_token: s.refresh_token, expires_in: String(s.expires_in || 3600), expires_at: String(s.expires_at || ''), token_type: 'bearer', type: 'magiclink' }).toString();
   // بنعمل إطار جديد كل مرة عشان ما يتسجلش في تاريخ المتصفح وزرار الرجوع يفضل يرجعك للبوابة
   const old = $('vFrame'), f = document.createElement('iframe');
@@ -6129,22 +6129,36 @@ function hubQT(cd) {
     tr.appendChild(fd); return tr;
   })));
 }
+// موازنة المشروع اللي في تاب الموازنات (الشيت نفسه)، جوه البوابة
+const ovOpen = (id) => { const e = $(id); return !!e && !e.classList.contains('hidden'); };
+function hubOpenMZ(id) {
+  const i = APPS.findIndex((x) => /mowaznat/.test(x.href)); if (i < 0) return;
+  if (ovOpen('qt')) closeQT(); if (ovOpen('pa')) closePA();
+  openApp(i, false, 'open=' + encodeURIComponent(id));
+}
 async function hubOpenPA(view) {
   const { pp } = HUB.cur; if (!pp) return;
   closeQT(); await openPA(); if (!PAE) return; await pjOpen(pp.id);
   if (view === 'pa') { try { const its = paItems(); if (its.length) paShow(its[0]); } catch (e) { /* */ } }
 }
 function hubPA(cd) {
-  const { h, qp, pp } = HUB.cur;
+  const { h, qp, pp, mz } = HUB.cur;
+  // «فتح الموازنة» = الموازنة اللي في تاب الموازنات (مش اللي اتعملت من الحصر)
+  const top = pjEl('div', 'hrow');
+  if (mz) { const m = pjEl('button', 'qbtn on', mz.sheet_path ? 'فتح الموازنة ←' : 'فتح المشروع في الموازنات ←'); m.type = 'button'; m.onclick = () => hubOpenMZ(mz.id); top.appendChild(m); }
+  else { const l = pjEl('button', 'qbtn', '🔗 اربطه بمشروع في تاب الموازنات'); l.type = 'button'; l.onclick = hubLink; top.appendChild(l); }
+  cd.appendChild(top);
+  if (mz && !mz.sheet_path) cd.appendChild(pjEl('div', 'qhint', 'المشروع ده لسه ملوش شيت موازنة مرفوع في تاب الموازنات.'));
+  cd.appendChild(pjEl('h3', '', 'موازنة الحصر وتحليل الأسعار'));
   if (!h.pa_id || !pp) {
-    hubNone(cd, 'المشروع لسه ملوش تحليل أسعار وموازنة.');
+    hubNone(cd, 'المشروع لسه ملوش تحليل أسعار وموازنة من الحصر.');
     const r = pjEl('div', 'hrow');
     if (qp && IS_QT) { const b = pjEl('button', 'qbtn on', '💰 اعمل الموازنة من الحصر'); b.type = 'button'; b.onclick = async () => { await qtOpen(qp.id); qtBudget(); }; r.appendChild(b); }
     const l = pjEl('button', 'qbtn', '🔗 اربطه بموازنة موجودة'); l.type = 'button'; l.onclick = hubLink; r.appendChild(l);
     cd.appendChild(r); return;
   }
   const r = pjEl('div', 'hrow');
-  const b1 = pjEl('button', 'qbtn on', 'فتح الموازنة ←'); b1.type = 'button'; b1.onclick = () => hubOpenPA('boq');
+  const b1 = pjEl('button', 'qbtn', 'فتح موازنة الحصر ←'); b1.type = 'button'; b1.onclick = () => hubOpenPA('boq');
   const b2 = pjEl('button', 'qbtn', 'فتح تحليل الأسعار ←'); b2.type = 'button'; b2.onclick = () => hubOpenPA('pa');
   r.append(b1, b2); cd.appendChild(r);
   const kv = pjEl('div', 'hkv'); const add = (k, v) => kv.append(pjEl('span', '', k), pjEl('b', '', v));
@@ -6175,8 +6189,8 @@ function hubMZ(cd) {
   add('متوقف على', mz.blocked_on); add('الإجراء المتخذ', mz.action_taken); add('ملاحظات', mz.notes);
   cd.appendChild(kv);
   const r = pjEl('div', 'hrow'); r.style.marginTop = '14px';
-  if (mz.sheet_path) { const s1 = pjEl('button', 'qbtn on', 'XLS فتح شيت الموازنة'); s1.type = 'button'; s1.onclick = async () => { const { data } = await sb.storage.from('mz').createSignedUrl(mz.sheet_path, 600, { download: mz.sheet_name || true }); if (data) location.href = data.signedUrl; else alert('تعذّر فتح الشيت'); }; r.appendChild(s1); }
-  const go = pjEl('a', 'qbtn', 'فتح في الموازنات ←'); go.href = 'https://mowaznat-2026.vercel.app/'; go.target = '_blank'; go.rel = 'noopener'; r.appendChild(go);
+  if (mz.sheet_path) { const s1 = pjEl('button', 'qbtn on', 'XLS فتح شيت الموازنة'); s1.type = 'button'; s1.onclick = () => hubOpenMZ(mz.id); r.appendChild(s1); }
+  const go = pjEl('button', 'qbtn', 'فتح في الموازنات ←'); go.type = 'button'; go.onclick = () => { const k = APPS.findIndex((x) => /mowaznat/.test(x.href)); if (k >= 0) { if (ovOpen('qt')) closeQT(); if (ovOpen('pa')) closePA(); openApp(k); } }; r.appendChild(go);
   cd.appendChild(r);
 }
 async function hubLink() {
