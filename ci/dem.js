@@ -164,7 +164,7 @@ async function demCheck(buf, groups) {
     }
     res.is2 = is2;
     // مراجعة الحفر والردم: هل الأرض الطبيعية في اللوحة واطية في الردم / عالية في الحفر عن الحقيقة؟
-    try { res.cf = cutFillCheck(S, ss, J.pts20 && J.pts20.length ? J.pts20 : J.pts.map((p2) => [p2[0], p2[1], p2[2], p2[3], p2[4], p2[6]]), (lo, la) => proj4('WGS84', best.def, [lo, la])); is2.n20 = (J.pts20 || []).length; }
+    try { res.cf = cutFillCheck(S, ss, J.pts20 && J.pts20.length ? J.pts20 : J.pts.map((p2) => [p2[0], p2[1], p2[2], p2[3], p2[4], p2[6]]), (lo, la) => proj4('WGS84', best.def, [lo, la])); is2.n20 = (J.pts20 || []).length; if (process.env.QT_DEM_RAW || (J.pts20 || []).length <= 5000) is2.raw20 = J.pts20; }
     catch (e) { res.cf = { err: String(e && e.message || e).slice(0, 300) }; }
   } catch (e) { res.is2 = { err: String(e && e.message || e).slice(0, 300) }; }
   const c0 = proj4(best.def, 'WGS84', [rp[0][0], rp[0][1]]); res.at = [r2(c0[1]), r2(c0[0])];
