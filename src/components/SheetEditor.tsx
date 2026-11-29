@@ -12,7 +12,7 @@ function Editor({ id, name, isAdmin, onClose }: { id: string; name: string; isAd
   const url = 'https://docs.google.com/spreadsheets/d/' + id + '/edit?rtpof=true&sd=true'
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
-  const [z, setZ] = useZoom('se')
+  const [z, setZ] = useZoom('se2', 0.6) // بيفتح على 60% عشان الشيت يبان كله؛ والنسبة اللي تختارها بتتحفظ
   const sync = async () => {
     setBusy(true); setMsg('⏳ بيحدّث الموقع من Drive…')
     try { const r = await api.driveSync(); setMsg('✓ ' + r.summary) } catch (e) { setMsg('⚠️ ' + (e as Error).message) }

@@ -13,9 +13,9 @@ export function ZoomBar({ z, set, fit }: { z: number; set: (v: number) => void; 
   const b = { minWidth: 34, padding: '0 8px', fontWeight: 800 } as const
   return (
     <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }} title="زووم">
-      <button type="button" className="btn small" style={b} onClick={dn}>−</button>
+      <button type="button" className="btn small" style={b} onClick={dn} title="تصغير">🔍−</button>
       <button type="button" className="btn small" style={{ minWidth: 58 }} onClick={() => set(1)} title="رجّعها 100%">{Math.round(z * 100)}%</button>
-      <button type="button" className="btn small" style={b} onClick={up}>+</button>
+      <button type="button" className="btn small" style={b} onClick={up} title="تكبير">🔍+</button>
       {fit && <button type="button" className="btn small" onClick={fit}>↔ على قد الشاشة</button>}
     </div>
   )
