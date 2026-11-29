@@ -72,7 +72,8 @@ function cutFillCheck(S, ss, pts, toXY) {
     (calib[p[3]] || (calib[p[3]] = [])).push(p[2] - zn);
   });
   const med = (a) => r2(q(a, 0.5));
-  const out = { ngl: ngl.name, calib: Object.fromEntries(Object.entries(calib).map(([k, v]) => [k, [v.length, med(v)]])), links: [] };
+  const raw = pts.length <= 6000 ? pts.map((p, i) => [Math.round(XY[i][0] * 100) / 100, Math.round(XY[i][1] * 100) / 100, p[2], p[3], p[5]]) : null; // للمراجعة
+  const out = { raw, ngl: ngl.name, calib: Object.fromEntries(Object.entries(calib).map(([k, v]) => [k, [v.length, med(v)]])), links: [] };
   // الكميات: أكبر 4 أسطح فرق
   const volOf = (t) => { let c = 0, f = 0, ca = 0, fa = 0; const V = t.V; for (const T of t.T) { const a = V[T[0]], b = V[T[1]], d = V[T[2]]; const A = Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1])) / 2, z = (a[2] + b[2] + d[2]) / 3; if (z > 0.005) { f += A * z; fa += A; } else if (z < -0.005) { c -= A * z; ca += A; } } return { cut: c, fill: f, cutA: ca, fillA: fa }; };
   const L2 = links.map((l) => ({ l, v: volOf(l.vol.tin) })).sort((a, b) => (b.v.cut + b.v.fill) - (a.v.cut + a.v.fill)).slice(0, 4);
@@ -164,7 +165,7 @@ async function demCheck(buf, groups) {
     }
     res.is2 = is2;
     // مراجعة الحفر والردم: هل الأرض الطبيعية في اللوحة واطية في الردم / عالية في الحفر عن الحقيقة؟
-    try { res.cf = cutFillCheck(S, ss, J.pts20 && J.pts20.length ? J.pts20 : J.pts.map((p2) => [p2[0], p2[1], p2[2], p2[3], p2[4], p2[6]]), (lo, la) => proj4('WGS84', best.def, [lo, la])); is2.n20 = (J.pts20 || []).length; if (process.env.QT_DEM_RAW || (J.pts20 || []).length <= 5000) is2.raw20 = J.pts20; }
+    try { res.cf = cutFillCheck(S, ss, J.pts20 && J.pts20.length ? J.pts20 : J.pts.map((p2) => [p2[0], p2[1], p2[2], p2[3], p2[4], p2[6]]), (lo, la) => proj4('WGS84', best.def, [lo, la])); is2.n20 = (J.pts20 || []).length; }
     catch (e) { res.cf = { err: String(e && e.message || e).slice(0, 300) }; }
   } catch (e) { res.is2 = { err: String(e && e.message || e).slice(0, 300) }; }
   const c0 = proj4(best.def, 'WGS84', [rp[0][0], rp[0][1]]); res.at = [r2(c0[1]), r2(c0[0])];
