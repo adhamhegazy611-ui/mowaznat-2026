@@ -4023,7 +4023,7 @@ function qtRm(paths) { return sb.storage.from('qt').remove([].concat(...paths.ma
 // قراءة اللوحة: العادية على Vercel، والضخمة (أو اللي وقعت على Vercel) على سيرفر أكبر (GitHub) من غير ما تقفل الصفحة
 const QT_BIG = 80 * 1048576; // أكبر من كده: على السيرفر الكبير على طول (أسرع من محاولة Vercel الأول)
 async function qtAnalyze(path, size, say) {
-  const viaJob = async () => {
+  const viaJob = async (stop) => {
     const { data: job, error } = await sb.from('qt_jobs').insert({ path }).select('id').single();
     if (error || !job) return { error: 'تعذّر بدء الحصر على السيرفر الكبير' };
     const t0 = Date.now();
@@ -4031,7 +4031,8 @@ async function qtAnalyze(path, size, say) {
     for (;;) {
       const sec = Math.floor((Date.now() - t0) / 1000), tm = sec < 60 ? sec + ' ث' : Math.floor(sec / 60) + ' د ' + (sec % 60) + ' ث';
       say((stt === 'running' ? 'السيرفر الكبير بيقرا اللوحة دلوقتي' : 'اللوحة كبيرة — مستنية السيرفر الكبير') + '… (' + tm + ') — عادةً دقيقة أو اتنين، سيب الصفحة مفتوحة');
-      await new Promise((r) => setTimeout(r, 4000));
+      await new Promise((r) => setTimeout(r, 2000));
+      if (stop && stop()) return { error: 'stopped' };
       const { data: st } = await sb.from('qt_jobs').select('status,error').eq('id', job.id).single();
       if (st) stt = st.status;
       if (st && st.status === 'done') {
@@ -4047,15 +4048,40 @@ async function qtAnalyze(path, size, say) {
     }
   };
   if (size > QT_BIG) return viaJob();
-  let r = null, j = null;
-  try { const { data: { session: s } } = await sb.auth.getSession(); r = await fetch('/api/qt', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token }, body: JSON.stringify({ path }) }); j = await r.json().catch(() => null); } catch (e) { r = null; }
-  if (r && r.ok && j && j.groups) return j;
-  if ((r && r.status === 413) || (j && j.big) || !r || r.status >= 500 || !j) return viaJob(); // النتيجة كبيرة على Vercel أو وقعت // وقعت على Vercel (غالباً الذاكرة)
-  return { error: (j && j.error) || 'تعذّر الاتصال' };
+  // Vercel (السيرفر السريع)
+  const viaVercel = async () => {
+    let r = null, j = null;
+    try { const { data: { session: s } } = await sb.auth.getSession(); r = await fetch('/api/qt', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token }, body: JSON.stringify({ path }) }); j = await r.json().catch(() => null); } catch (e) { r = null; }
+    if (r && r.ok && j && j.groups) return j;
+    if ((r && r.status === 413) || (j && j.big) || !r || r.status >= 500 || !j) return { fallback: true }; // النتيجة كبيرة على Vercel أو وقعت
+    return { error: (j && j.error) || 'تعذّر الاتصال' };
+  };
+  if (size <= QT_RACE) { const v = await viaVercel(); return v.fallback ? viaJob() : v; }
+  // لوحة متوسطة/كبيرة: السيرفرين بيشتغلوا مع بعض، وأول نتيجة تطلع هي اللي بتتاخد (من غير ما نستنى Vercel يقع الأول)
+  let won = false;
+  return new Promise((resolve) => {
+    let left = 2, firstErr = null;
+    const fin = (x) => {
+      if (won) return;
+      if (x && x.groups) { won = true; return resolve(x); }
+      if (x && x.error && x.error !== 'stopped' && !firstErr) firstErr = x;
+      if (--left === 0) resolve(firstErr || { error: 'تعذّر قراءة اللوحة' });
+    };
+    viaVercel().then((v) => fin(v.fallback ? null : v), () => fin(null));
+    viaJob(() => won).then(fin, () => fin(null));
+  });
 }
+const QT_RACE = 8 * 1048576; // أكبر من كده: السباق بين السيرفرين
+// تسخين السيرفر أول ما تفتح حصر الكميات (عشان أول لوحة متستناش السيرفر يصحى)
+let qtWarmAt = 0;
+function qtWarm() { if (Date.now() - qtWarmAt < 4 * 60000) return; qtWarmAt = Date.now(); fetch('/api/qt?probe=1', { cache: 'no-store' }).catch(() => {}); }
 async function qtUpload(path, f, say) {
   const opt = { upsert: false, contentType: 'application/octet-stream' };
-  if (f.size <= QT_CHUNK) { const r = await sb.storage.from('qt').upload(path, f, opt); return { error: r.error, path }; }
+  // أكبر من 5 ميجا: بتتضغط قبل الرفع (الرفع بيبقى أسرع بحوالي الربع)
+  if (f.size <= 5 * 1048576 || typeof CompressionStream === 'undefined') {
+    if (f.size <= QT_CHUNK) { const r = await sb.storage.from('qt').upload(path, f, opt); return { error: r.error, path }; }
+    if (typeof CompressionStream === 'undefined') return { error: { message: 'المتصفح قديم — حدّثه' }, path };
+  }
   say('بيضغط اللوحة (' + Math.round(f.size / 1048576) + ' ميجا)…');
   const gz = await new Response(f.stream().pipeThrough(new CompressionStream('gzip'))).blob();
   const n = Math.ceil(gz.size / QT_CHUNK), full = path + '.gzp' + n;
@@ -4104,7 +4130,7 @@ function qtMain(title, back) {
 
 /* ---------- المشروعات ---------- */
 async function qtHome() {
-  QT.cur = null;
+  QT.cur = null; qtWarm();
   const m = qtMain('حصر الكميات');
   const hero = pjEl('div', 'qhero');
   hero.append(pjEl('h2', '', 'حصر الكميات من اللوح'), pjEl('p', '', 'اعمل مشروع، وضيف فيه لوح AutoCAD (DWG). كل لوحة تكتب البند بتاعها، والسيستم يحصر الهاتش بالمساحة أو الخطوط بالطول أو البلوكات بالعدد، ويطلعلك الكمية على طول.'));

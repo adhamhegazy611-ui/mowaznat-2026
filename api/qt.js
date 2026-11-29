@@ -15,7 +15,7 @@ async function local(m) {
 }
 // شغل تقيل في عملية منفصلة (الذاكرة بترجع لما تخلص)
 const WORKER = path.join(__dirname, '_lib', 'worker.js');
-function work(msg, ms) {
+function work(msg, ms, hold) {
   if (!fs.existsSync(WORKER)) return local(msg); // احتياطي لو ملف العامل مش موجود في النسخة المرفوعة
   return new Promise((resolve, reject) => {
     const w = fork(WORKER, [], { execArgv: ['--max-old-space-size=' + (process.env.QT_HEAP || '1700')], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
@@ -23,8 +23,11 @@ function work(msg, ms) {
     w.on('message', (m) => { if (done) return; done = true; clearTimeout(t); w.kill(); m.ok ? resolve(m.r) : reject(new Error(m.error)); });
     w.on('exit', (c, sig) => { if (done) return; done = true; clearTimeout(t); reject(new Error('worker exit ' + (sig || c))); });
     w.send(msg);
+    if (hold) hold.w = w; // عشان نبعتله الـ origin بعدين أو نقفله
   });
 }
+// لوحة فيها عناصر Civil 3D (اسم الكلاس AECC مكتوب جوه الملف، عادي أو UTF-16)
+const isCivil = (b) => b.indexOf('AECC', 0, 'latin1') >= 0 || b.indexOf(Buffer.from('A\0E\0C\0C\0', 'latin1')) >= 0;
 
 const URL_ = 'https://qadrtqtydtgzachfzpqw.supabase.co';
 const ANON = 'sb_publishable_YWBHuhE3Eb3Qs9VkOP1jEA_335B_9SB';
@@ -66,6 +69,7 @@ module.exports = async (req, res) => {
   const big = buf.length > 40 * 1048576;
 
   const id = Math.random().toString(36).slice(2);
+  let civP = null, civHold = null;
   const tmpIn = path.join(os.tmpdir(), id + '.dwg'), tmpOut = path.join(os.tmpdir(), id + '.dxf'), tmpJ = path.join(os.tmpdir(), id + '.json');
   try {
     let dxf, l1 = false;
@@ -74,9 +78,21 @@ module.exports = async (req, res) => {
       const head = buf.subarray(0, 6).toString('latin1');
       if (!/^AC\d{4}$/.test(head)) return res.status(400).json({ error: 'الملف مش DWG' });
       fs.writeFileSync(tmpIn, buf);
+      // السرعة: قراءة سطوح Civil بتبدأ في نفس الوقت مع التحويل لـ DXF (بدل ما تستنى لما يخلص)
+      if (isCivil(buf)) {
+        civHold = {};
+        civP = work({ mode: 'civ', bin: bin('dwgread'), file: tmpIn, wait: true, timeout: (big ? 120000 : 60000) * TM }, (big ? 260000 : 150000) * TM, civHold);
+        civP.catch(() => {});
+      }
       buf = null;
-      const out = spawnSync(bin(), ['-y', '-o', tmpOut, tmpIn], { timeout: (big ? 170000 : 50000) * TM, encoding: 'utf8', maxBuffer: 1 << 24 });
-      if (!fs.existsSync(tmpOut)) return res.status(422).json({ error: 'تعذّر قراءة اللوحة', detail: String(out.stderr || out.error || '').slice(-400), version: head });
+      const out = await new Promise((resolve) => { // غير متزامن عشان العاملين يشتغلوا مع بعض
+        const ch = require('child_process').spawn(bin(), ['-y', '-o', tmpOut, tmpIn], { stdio: ['ignore', 'ignore', 'pipe'] });
+        let err = ''; ch.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
+        const t = setTimeout(() => ch.kill('SIGKILL'), (big ? 170000 : 50000) * TM);
+        ch.on('close', () => { clearTimeout(t); resolve({ stderr: err }); });
+        ch.on('error', (e) => { clearTimeout(t); resolve({ error: e }); });
+      });
+      if (!fs.existsSync(tmpOut)) { if (civHold && civHold.w) civHold.w.kill('SIGKILL'); return res.status(422).json({ error: 'تعذّر قراءة اللوحة', detail: String(out.stderr || out.error || '').slice(-400), version: head }); }
       l1 = true;
     }
     // اللوح الكبيرة: التحليل في عملية منفصلة
@@ -86,7 +102,10 @@ module.exports = async (req, res) => {
     if (fs.existsSync(tmpIn) && result.warnings.some((w) => /Civil 3D/.test(w))) {
       try {
         // الـ JSON بيتقرا وهو طالع من dwgread (من غير ما يتكتب على الديسك — في اللوح الكبيرة بيوصل لمئات الميجات)
-        const sg = await work({ mode: 'civ', bin: bin('dwgread'), file: tmpIn, origin: result.groups.length ? result.origin : null, timeout: (big ? 120000 : 60000) * TM }, (big ? 200000 : 90000) * TM);
+        const org = result.groups.length ? result.origin : null;
+        let sg;
+        if (civP) { if (civHold.w) civHold.w.send({ origin: org }); sg = await civP; }
+        else sg = await work({ mode: 'civ', bin: bin('dwgread'), file: tmpIn, origin: org, timeout: (big ? 120000 : 60000) * TM }, (big ? 200000 : 90000) * TM);
         {
           if (result.inv) result.inv.civil = sg.civil;
           if (sg.groups.length) {
@@ -97,6 +116,7 @@ module.exports = async (req, res) => {
         }
       } catch (e) { result.warnings.push('تعذّر قراءة سطوح Civil 3D'); }
     }
+    if (civHold && civHold.w && !civHold.w.killed && civHold.w.exitCode === null) civHold.w.kill('SIGKILL'); // مطلعتش Civil في الآخر
     result.warnings = result.warnings.filter((w) => !/Civil 3D/.test(w));
     // النتيجة الكبيرة: مضغوطة (حد Vercel للرد 4.5 ميجا) — ولو لسه كبيرة، الصفحة تبعتها للسيرفر الكبير
     const body = Buffer.from(JSON.stringify(result));
@@ -108,6 +128,7 @@ module.exports = async (req, res) => {
   } catch (e) {
     return res.status(500).json({ error: 'خطأ أثناء الحصر', detail: String(e && e.message || e).slice(0, 300) });
   } finally {
+    if (civHold && civHold.w && civHold.w.exitCode === null) { try { civHold.w.kill('SIGKILL'); } catch (e) { /* */ } }
     for (const f of [tmpIn, tmpOut, tmpJ]) { try { fs.unlinkSync(f); } catch (e) { /* */ } }
   }
 };
