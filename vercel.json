@@ -1,8 +1,18 @@
 {
   "rewrites": [
-    { "source": "/api/signup", "destination": "https://mo2ysaaat.vercel.app/api/signup" }
+    {
+      "source": "/api/signup",
+      "destination": "https://mo2ysaaat.vercel.app/api/signup"
+    }
   ],
   "functions": {
-    "api/qt.js": { "includeFiles": "{api/_bin/**,api/_lib/**}", "maxDuration": 300, "memory": 2048 }
-  }
+    "api/qt.js": {
+      "includeFiles": "{api/_bin/**,api/_lib/**}",
+      "maxDuration": 300,
+      "memory": 2048
+    }
+  },
+  "regions": [
+    "cdg1"
+  ]
 }
