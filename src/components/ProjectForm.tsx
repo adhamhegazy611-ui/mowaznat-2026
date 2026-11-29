@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { isUrl, openSheet, openPdf } from '../lib/files'
+import { isUrl, openPdf } from '../lib/files'
 import { viewSheet } from './SheetViewer'
 import { editSheet } from './SheetEditor'
 import { cropPdf } from './PdfCrop'
@@ -341,7 +341,7 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
                         <span className="file-link xls"><span className="fi">XLS</span>{sheetFile.name} — هيترفع لما تحفظ</span>
                       ) : d.sheet_path && !dropSheet ? (
                         <a className="file-link xls" href="#" title="فتح الشيت"
-                          onClick={(e) => { e.preventDefault(); if (ro) viewSheet(d.sheet_path!, d.sheet_name); else if (!editSheet(d.sheet_path!, d.sheet_name, isAdmin)) openSheet(d.sheet_path!, d.sheet_name).catch((x) => setErr((x as Error).message)) }}>
+                          onClick={(e) => { e.preventDefault(); if (ro) viewSheet(d.sheet_path!, d.sheet_name); else if (!editSheet(d.sheet_path!, d.sheet_name, isAdmin)) viewSheet(d.sheet_path!, d.sheet_name, true) }}>
                           <span className="fi">XLS</span>{d.sheet_name || 'فتح الشيت'}
                         </a>
                       ) : (

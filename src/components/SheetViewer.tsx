@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ZoomBar, useZoom } from './ZoomBar'
 import { createRoot } from 'react-dom/client'
 import { api } from '../lib/api'
+import { openSheet } from '../lib/files'
 
 type Cell = { t: string; s: CSSProperties; rs: number; cs: number; num: boolean }
 type Sheet = { name: string; rtl: boolean; widths: number[]; rows: { h?: number; cells: (Cell | null)[] }[] }
@@ -137,7 +138,7 @@ async function loadSheets(buf: ArrayBuffer, name: string): Promise<Sheet[]> {
   return out
 }
 
-function Viewer({ path, name, onClose }: { path: string; name: string; onClose: () => void }) {
+function Viewer({ path, name, dl, onClose }: { path: string; name: string; dl: boolean; onClose: () => void }) {
   const [sheets, setSheets] = useState<Sheet[] | null>(null)
   const [err, setErr] = useState('')
   const [i, setI] = useState(0)
@@ -165,9 +166,10 @@ function Viewer({ path, name, onClose }: { path: string; name: string; onClose: 
       <div className="sv" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
         <div className="sv-hd">
           <span className="file-link xls" style={{ pointerEvents: 'none' }}><span className="fi">XLS</span>{name || 'شيت الموازنة'}</span>
-          <span className="sv-ro">👁 عرض بس</span>
+          <span className="sv-ro">👁 {dl ? 'معاينة' : 'عرض بس'}</span>
           <div style={{ marginInlineStart: 'auto', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             <ZoomBar z={z} set={setZ} fit={fit} />
+            {dl && <button className="btn small primary" style={{ marginInlineStart: 0 }} onClick={() => openSheet(path, name).catch((x) => setErr((x as Error).message))}>⬇ تنزيل</button>}
             <button className="btn small" style={{ marginInlineStart: 0 }} onClick={onClose}>إغلاق ✕</button>
           </div>
         </div>
@@ -197,10 +199,11 @@ function Viewer({ path, name, onClose }: { path: string; name: string; onClose: 
 }
 
 /** يفتح الشيت للعرض بس جوه الموقع */
-export function viewSheet(path: string, name?: string | null) {
+/** dl = يظهر زرار «تنزيل» (للي ليهم صلاحية تعديل) */
+export function viewSheet(path: string, name?: string | null, dl = false) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
   const close = () => { root.unmount(); host.remove() }
-  root.render(<Viewer path={path} name={name || ''} onClose={close} />)
+  root.render(<Viewer path={path} name={name || ''} dl={dl} onClose={close} />)
 }
