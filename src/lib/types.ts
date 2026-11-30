@@ -38,6 +38,8 @@ export interface Project {
   /** تحليل السعر (Excel) — للعرض بس */
   pa_path?: string | null
   pa_name?: string | null
+  /** ملفات كتير: شيتات إضافية، PDF، تحليل السعر */
+  files?: ProjectFile[] | null
   colors: Partial<Record<keyof Project, CellColor>>
   updated_at?: string
 }
@@ -69,3 +71,6 @@ export interface HistoryEntry {
   user_email: string | null
   created_at: string
 }
+
+export type FileKind = 'sheet' | 'pdf' | 'pa'
+export type ProjectFile = { k: FileKind; p: string; n: string }

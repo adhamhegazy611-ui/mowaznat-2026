@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { COLUMNS, cellBg, emptyProject, type Column, type FieldKey } from '../lib/columns'
 import type { Mark, Project, Reviewer } from '../lib/types'
 import { BLANK, QUICK_LABEL, quickPass, type QuickKey, computeTotals, copyText, displayValue, fmtDate, fmtNum, loadPref, normalize, savePref } from '../lib/util'
-import { isUrl, fileKind, openPdf } from '../lib/files'
+import { isUrl, fileKind } from '../lib/files'
+import { FilesChip } from './FileList'
 import { viewSheet } from './SheetViewer'
 import { editSheet } from './SheetEditor'
 import { exportToExcel } from '../lib/exportExcel'
@@ -143,19 +144,14 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
       case 'date':
         return fmtDate(v as string)
       case 'path': {
-        const pdf = p.pdf_path ? (
-          <a className="file-link pdf" href="#" title={p.pdf_name ?? 'PDF الموازنة'}
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); openPdf(p.pdf_path!, p.pdf_name).catch((x) => toast((x as Error).message)) }}>
-            <span className="fi">PDF</span>PDF
-          </a>
+        const fl = p.files ?? [], of = (k: string) => fl.filter((f) => f.k === k)
+        const extra = fl.length ? (
+          <>
+            <FilesChip kind="sheet" files={of('sheet')} canDl={canEdit} label="شيتات تانية" onErr={toast} />
+            <FilesChip kind="pdf" files={of('pdf')} canDl={canEdit} label="PDF" onErr={toast} />
+            <FilesChip kind="pa" files={of('pa')} canDl={canEdit} label="تحليل السعر" onErr={toast} />
+          </>
         ) : null
-        const pa = p.pa_path ? (
-          <a className="file-link xls" href="#" title={'تحليل السعر: ' + (p.pa_name ?? '')}
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); viewSheet(p.pa_path!, p.pa_name, canEdit) }}>
-            <span className="fi">XLS</span>تحليل السعر
-          </a>
-        ) : null
-        const extra = pdf || pa ? <>{pdf}{pa}</> : null
         const withPdf = (el: JSX.Element | null) => (extra ? <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>{el}{extra}</span> : el)
         if (p.sheet_path) {
           return (

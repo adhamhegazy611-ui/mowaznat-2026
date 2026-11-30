@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { isUrl, openPdf } from '../lib/files'
+import { isUrl } from '../lib/files'
 import { viewSheet } from './SheetViewer'
 import { editSheet } from './SheetEditor'
-import { cropPdf } from './PdfCrop'
+import FileList, { type Pending } from './FileList'
+import type { ProjectFile } from '../lib/types'
 import {
   ACTION_SUGGESTIONS,
   BUDGET_STATUS_SUGGESTIONS,
@@ -81,10 +82,10 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
   // شيت الموازنة: ملف جديد مستني الحفظ، أو طلب شيل الشيت الحالي
   const [sheetFile, setSheetFile] = useState<File | null>(null)
   const [dropSheet, setDropSheet] = useState(false)
-  const [pdfFile, setPdfFile] = useState<File | null>(null)
-  const [dropPdf, setDropPdf] = useState(false)
-  const [paFile, setPaFile] = useState<File | null>(null)
-  const [dropPa, setDropPa] = useState(false)
+  // ملفات كتير (شيتات إضافية، PDF، تحليل السعر): الموجودة + اللي هتترفع
+  const files0: ProjectFile[] = (initial as Project).files ?? []
+  const [files, setFiles] = useState<ProjectFile[]>(files0)
+  const [pending, setPending] = useState<Pending[]>([])
   const isNew = !('id' in d) || !d.id
   const ro = !canEdit
 
@@ -134,23 +135,12 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
         await api.patchProject(saved.id, { sheet_path: null, sheet_name: null })
         await api.removeSheet(oldPath).catch(() => {})
       }
-      const oldPa = (initial as Project).pa_path ?? null
-      if (paFile) {
-        const path = await api.uploadSheet(saved.id, paFile)
-        await api.patchProject(saved.id, { pa_path: path, pa_name: paFile.name })
-        if (oldPa) await api.removeSheet(oldPa).catch(() => {})
-      } else if (dropPa && oldPa) {
-        await api.patchProject(saved.id, { pa_path: null, pa_name: null })
-        await api.removeSheet(oldPa).catch(() => {})
-      }
-      const oldPdf = (initial as Project).pdf_path ?? null
-      if (pdfFile) {
-        const path = await api.uploadSheet(saved.id, pdfFile)
-        await api.patchProject(saved.id, { pdf_path: path, pdf_name: pdfFile.name })
-        if (oldPdf) await api.removeSheet(oldPdf).catch(() => {})
-      } else if (dropPdf && oldPdf) {
-        await api.patchProject(saved.id, { pdf_path: null, pdf_name: null })
-        await api.removeSheet(oldPdf).catch(() => {})
+      // الملفات الكتير
+      if (pending.length || files.length !== files0.length) {
+        const up: ProjectFile[] = []
+        for (const x of pending) up.push({ k: x.k, p: await api.uploadSheet(saved.id, x.f), n: x.f.name })
+        await api.patchProject(saved.id, { files: [...files, ...up] })
+        for (const o of files0) if (!files.includes(o)) await api.removeSheet(o.p).catch(() => {})
       }
       onSaved(isNew ? 'اتضاف المشروع ✓' : 'اتحفظت التعديلات ✓')
     } catch (e) {
@@ -380,97 +370,9 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
                       )}
                     </div>
                   </div>
-                  <div className="field wide">
-                    <div className="lab">تحليل السعر<span className="x">شيت Excel لتحليل سعر المشروع — للعرض بس، محدش يقدر يعدّل فيه</span></div>
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                      {paFile ? (
-                        <span className="file-link xls"><span className="fi">XLS</span>{paFile.name} — هيترفع لما تحفظ</span>
-                      ) : d.pa_path && !dropPa ? (
-                        <a className="file-link xls" href="#" title="عرض تحليل السعر"
-                          onClick={(e) => { e.preventDefault(); viewSheet(d.pa_path!, d.pa_name, !ro) }}>
-                          <span className="fi">XLS</span>{d.pa_name || 'تحليل السعر'}
-                        </a>
-                      ) : (
-                        <span style={{ color: 'var(--ink-3)', fontSize: 13 }}>{dropPa ? 'تحليل السعر هيتشال لما تحفظ' : 'مفيش تحليل سعر مرفوع'}</span>
-                      )}
-                      {!ro && (
-                        <label className="btn small" style={{ cursor: 'pointer' }}>
-                          {d.pa_path || paFile ? 'تغيير تحليل السعر' : 'رفع تحليل السعر'}
-                          <input type="file" hidden accept=".xlsx,.xlsm,.xls,.xlsb,.csv"
-                            onChange={(e) => {
-                              const f = e.target.files?.[0]
-                              e.target.value = ''
-                              if (!f) return
-                              if (!/\.(xlsx|xlsm|xls|xlsb|csv)$/i.test(f.name)) return setErr('اختار ملف Excel')
-                              if (f.size > 50 * 1024 * 1024) return setErr('الملف أكبر من 50 ميجا')
-                              setErr('')
-                              setPaFile(f)
-                              setDropPa(false)
-                            }} />
-                        </label>
-                      )}
-                      {!ro && (paFile || (d.pa_path && !dropPa)) && (
-                        <button type="button" className="btn small" onClick={() => { if (paFile) setPaFile(null); else setDropPa(true) }}>
-                          {paFile ? 'إلغاء' : 'شيل تحليل السعر'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="field wide">
-                    <div className="lab">PDF الموازنة<span className="x">نسخة PDF من نفس الموازنة — بتظهر جنب «فتح الشيت»</span></div>
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                      {pdfFile ? (
-                        <span className="file-link pdf"><span className="fi">PDF</span>{pdfFile.name} — هيترفع لما تحفظ</span>
-                      ) : d.pdf_path && !dropPdf ? (
-                        <a className="file-link pdf" href="#" title="فتح الـ PDF"
-                          onClick={(e) => { e.preventDefault(); openPdf(d.pdf_path!, d.pdf_name).catch((x) => setErr((x as Error).message)) }}>
-                          <span className="fi">PDF</span>{d.pdf_name || 'فتح الـ PDF'}
-                        </a>
-                      ) : (
-                        <span style={{ color: 'var(--ink-3)', fontSize: 13 }}>{dropPdf ? 'الـ PDF هيتشال لما تحفظ' : 'مفيش PDF مرفوع'}</span>
-                      )}
-                      {!ro && (
-                        <label className="btn small" style={{ cursor: 'pointer' }}>
-                          {d.pdf_path || pdfFile ? 'تغيير الـ PDF' : 'رفع PDF'}
-                          <input type="file" hidden accept=".pdf,application/pdf"
-                            onChange={(e) => {
-                              const f = e.target.files?.[0]
-                              e.target.value = ''
-                              if (!f) return
-                              if (!/\.pdf$/i.test(f.name)) return setErr('اختار ملف PDF')
-                              if (f.size > 50 * 1024 * 1024) return setErr('الـ PDF أكبر من 50 ميجا')
-                              setErr('')
-                              setPdfFile(f) // بيترفع زي ما هو بالظبط؛ القص من زرار «✂️ قص» لو عايز
-                              setDropPdf(false)
-                            }} />
-                        </label>
-                      )}
-                      {!ro && (pdfFile || (d.pdf_path && !dropPdf)) && (
-                        <button type="button" className="btn small" title="تختار صفحات معينة أو تقص جزء من الصفحة"
-                          onClick={async () => {
-                            try {
-                              setErr('')
-                              let src: File | ArrayBuffer, nm: string
-                              if (pdfFile) { src = pdfFile; nm = pdfFile.name }
-                              else {
-                                const r = await fetch(await api.sheetUrl(d.pdf_path!, d.pdf_name || '', false))
-                                if (!r.ok) throw new Error('مقدرتش أجيب الـ PDF')
-                                src = await r.arrayBuffer(); nm = d.pdf_name || 'موازنة.pdf'
-                              }
-                              const f = await cropPdf(src, nm)
-                              if (f) { setPdfFile(f); setDropPdf(false) }
-                            } catch (x) { setErr((x as Error).message) }
-                          }}>
-                          ✂️ قص
-                        </button>
-                      )}
-                      {!ro && (pdfFile || (d.pdf_path && !dropPdf)) && (
-                        <button type="button" className="btn small" onClick={() => { if (pdfFile) setPdfFile(null); else setDropPdf(true) }}>
-                          {pdfFile ? 'إلغاء' : 'شيل الـ PDF'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                  <FileList kind="sheet" files={files} pending={pending} ro={ro} setFiles={setFiles} setPending={setPending} setErr={setErr} />
+                  <FileList kind="pdf" files={files} pending={pending} ro={ro} setFiles={setFiles} setPending={setPending} setErr={setErr} />
+                  <FileList kind="pa" files={files} pending={pending} ro={ro} setFiles={setFiles} setPending={setPending} setErr={setErr} />
                   <Field {...fp('notes')} wide>
                     {area('notes')}
                   </Field>
