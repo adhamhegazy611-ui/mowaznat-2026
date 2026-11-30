@@ -5,8 +5,8 @@ import { createRoot } from 'react-dom/client'
 import { api } from '../lib/api'
 import { openSheet } from '../lib/files'
 
-type Cell = { t: string; s: CSSProperties; rs: number; cs: number; num: boolean }
-type Sheet = { name: string; rtl: boolean; widths: number[]; rows: { h?: number; cells: (Cell | null)[] }[] }
+export type Cell = { t: string; s: CSSProperties; rs: number; cs: number; num: boolean }
+export type Sheet = { name: string; rtl: boolean; widths: number[]; rows: { h?: number; cells: (Cell | null)[] }[] }
 
 const MAX_R = 3000, MAX_C = 120
 
@@ -74,7 +74,7 @@ function parseCsv(txt: string): Sheet {
   }
 }
 
-async function loadSheets(buf: ArrayBuffer, name: string): Promise<Sheet[]> {
+export async function loadSheets(buf: ArrayBuffer, name: string): Promise<Sheet[]> {
   if (/\.csv$/i.test(name)) return [parseCsv(new TextDecoder().decode(buf))]
   const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
