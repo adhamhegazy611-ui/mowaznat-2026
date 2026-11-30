@@ -83,6 +83,8 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
   const [dropSheet, setDropSheet] = useState(false)
   const [pdfFile, setPdfFile] = useState<File | null>(null)
   const [dropPdf, setDropPdf] = useState(false)
+  const [paFile, setPaFile] = useState<File | null>(null)
+  const [dropPa, setDropPa] = useState(false)
   const isNew = !('id' in d) || !d.id
   const ro = !canEdit
 
@@ -131,6 +133,15 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
       } else if (dropSheet && oldPath) {
         await api.patchProject(saved.id, { sheet_path: null, sheet_name: null })
         await api.removeSheet(oldPath).catch(() => {})
+      }
+      const oldPa = (initial as Project).pa_path ?? null
+      if (paFile) {
+        const path = await api.uploadSheet(saved.id, paFile)
+        await api.patchProject(saved.id, { pa_path: path, pa_name: paFile.name })
+        if (oldPa) await api.removeSheet(oldPa).catch(() => {})
+      } else if (dropPa && oldPa) {
+        await api.patchProject(saved.id, { pa_path: null, pa_name: null })
+        await api.removeSheet(oldPa).catch(() => {})
       }
       const oldPdf = (initial as Project).pdf_path ?? null
       if (pdfFile) {
@@ -365,6 +376,42 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
                       {!ro && (sheetFile || (d.sheet_path && !dropSheet)) && (
                         <button type="button" className="btn small" onClick={() => { if (sheetFile) setSheetFile(null); else setDropSheet(true) }}>
                           {sheetFile ? 'إلغاء' : 'شيل الشيت'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="field wide">
+                    <div className="lab">تحليل السعر<span className="x">شيت Excel لتحليل سعر المشروع — للعرض بس، محدش يقدر يعدّل فيه</span></div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                      {paFile ? (
+                        <span className="file-link xls"><span className="fi">XLS</span>{paFile.name} — هيترفع لما تحفظ</span>
+                      ) : d.pa_path && !dropPa ? (
+                        <a className="file-link xls" href="#" title="عرض تحليل السعر"
+                          onClick={(e) => { e.preventDefault(); viewSheet(d.pa_path!, d.pa_name, !ro) }}>
+                          <span className="fi">XLS</span>{d.pa_name || 'تحليل السعر'}
+                        </a>
+                      ) : (
+                        <span style={{ color: 'var(--ink-3)', fontSize: 13 }}>{dropPa ? 'تحليل السعر هيتشال لما تحفظ' : 'مفيش تحليل سعر مرفوع'}</span>
+                      )}
+                      {!ro && (
+                        <label className="btn small" style={{ cursor: 'pointer' }}>
+                          {d.pa_path || paFile ? 'تغيير تحليل السعر' : 'رفع تحليل السعر'}
+                          <input type="file" hidden accept=".xlsx,.xlsm,.xls,.xlsb,.csv"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0]
+                              e.target.value = ''
+                              if (!f) return
+                              if (!/\.(xlsx|xlsm|xls|xlsb|csv)$/i.test(f.name)) return setErr('اختار ملف Excel')
+                              if (f.size > 50 * 1024 * 1024) return setErr('الملف أكبر من 50 ميجا')
+                              setErr('')
+                              setPaFile(f)
+                              setDropPa(false)
+                            }} />
+                        </label>
+                      )}
+                      {!ro && (paFile || (d.pa_path && !dropPa)) && (
+                        <button type="button" className="btn small" onClick={() => { if (paFile) setPaFile(null); else setDropPa(true) }}>
+                          {paFile ? 'إلغاء' : 'شيل تحليل السعر'}
                         </button>
                       )}
                     </div>

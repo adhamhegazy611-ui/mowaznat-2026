@@ -35,6 +35,9 @@ export interface Project {
   /** نسخة PDF من الموازنة (مسار في التخزين + اسم الملف الأصلي) */
   pdf_path?: string | null
   pdf_name?: string | null
+  /** تحليل السعر (Excel) — للعرض بس */
+  pa_path?: string | null
+  pa_name?: string | null
   colors: Partial<Record<keyof Project, CellColor>>
   updated_at?: string
 }

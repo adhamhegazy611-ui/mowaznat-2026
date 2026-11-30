@@ -149,7 +149,14 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
             <span className="fi">PDF</span>PDF
           </a>
         ) : null
-        const withPdf = (el: JSX.Element | null) => (pdf ? <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>{el}{pdf}</span> : el)
+        const pa = p.pa_path ? (
+          <a className="file-link xls" href="#" title={'تحليل السعر: ' + (p.pa_name ?? '')}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); viewSheet(p.pa_path!, p.pa_name, canEdit) }}>
+            <span className="fi">XLS</span>تحليل السعر
+          </a>
+        ) : null
+        const extra = pdf || pa ? <>{pdf}{pa}</> : null
+        const withPdf = (el: JSX.Element | null) => (extra ? <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>{el}{extra}</span> : el)
         if (p.sheet_path) {
           return (
             <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -161,7 +168,7 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
               }}>
               <span className="fi">XLS</span>فتح الشيت
             </a>
-            {pdf}
+            {extra}
             </span>
           )
         }
