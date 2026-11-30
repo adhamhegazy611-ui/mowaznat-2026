@@ -109,7 +109,10 @@ function cutFillCheck(S, ss, pts, toXY) {
   return out;
 }
 
+// توقيت كل مرحلة في اللوج (أسامي المراحل والثواني بس — من غير أي بيانات مشروع)
+let T0 = Date.now(); const T = (l) => { const t = Date.now(); console.log('dem:', l, ((t - T0) / 1000).toFixed(1) + 's'); T0 = t; };
 async function demCheck(buf, groups) {
+  T0 = Date.now();
   const t0 = Date.now(); const { proj4, GT } = deps();
   const S = require('../api/_lib/surf.js'), f = '/tmp/dem_in.dwg'; fs.writeFileSync(f, buf);
   const p = cp.spawn(path.join(__dirname, '../api/_bin/dwgread'), ['-O', 'JSON', f], { stdio: ['ignore', 'pipe', 'ignore'] });
@@ -117,7 +120,7 @@ async function demCheck(buf, groups) {
   const el = ss.filter((s) => !s.volume);
   if (!ss.length) return { note: 'مفيش سطوح' };
   const pick = (V, n) => { const st = Math.max(1, Math.floor(V.length / n)), o = []; for (let i = 0; i < V.length && o.length < n; i += st) o.push(V[i]); return o; };
-  const smp = await sampler(GT);
+  T('scan'); const smp = await sampler(GT);
   // نظام الإحداثيات: اللي بيوقّع النقط جوه مصر وأقرب فرق مع الـ DEM
   const ref = el.slice().sort((a, b) => b.tin.V.length - a.tin.V.length)[0], rp = pick(ref.tin.V, 300);
   let best = null; const tried = [];
@@ -161,13 +164,13 @@ async function demCheck(buf, groups) {
     const pad = 100, cn = [[x0 - pad, y0 - pad], [x1 + pad, y0 - pad], [x1 + pad, y1 + pad], [x0 - pad, y1 + pad], [x0 - pad, y0 - pad]].map((c) => proj4(best.def, 'WGS84', c));
     // مسارات ICESat-2 اللي عدت فوق المشروع (CMR بتاع ناسا) وبعدين قراءة جزئية لملفات ATL08 بتوكن Earthdata
     const lo = cn.map((c) => c[0]), la = cn.map((c) => c[1]), bbox = [Math.min(...lo), Math.min(...la), Math.max(...lo), Math.max(...la)];
-    const g = await (await fetch('https://cmr.earthdata.nasa.gov/search/granules.json?short_name=ATL08&version=007&bounding_box=' + bbox.map((v) => v.toFixed(5)).join(',') + '&page_size=500&sort_key=start_date')).json();
+    T('copernicus'); const g = await (await fetch('https://cmr.earthdata.nasa.gov/search/granules.json?short_name=ATL08&version=007&bounding_box=' + bbox.map((v) => v.toFixed(5)).join(',') + '&page_size=500&sort_key=start_date')).json();
     const ents = (g.feed && g.feed.entry) || [];
     const urls = ents.map((e) => ((e.links || []).find((l) => /^https:\/\/data\.nsidc\.earthdatacloud.*\.h5$/.test(l.href)) || {}).href).filter(Boolean);
     res.cmr = { n: ents.length, urls: urls.length, dates: ents.map((e) => String(e.time_start).slice(0, 10)) };
     fs.writeFileSync('/tmp/is2_in.json', JSON.stringify({ bbox, urls }));
-    cp.execSync('pip install -q h5py requests pyproj numpy >/dev/null 2>&1 || pip install -q --break-system-packages h5py requests pyproj numpy >/dev/null 2>&1', { stdio: 'ignore', timeout: 240000 });
-    cp.execSync('python3 ' + path.join(__dirname, 'is2.py'), { stdio: 'inherit', timeout: 900000 });
+    T('cmr'); cp.execSync('pip install -q h5py requests pyproj numpy >/dev/null 2>&1 || pip install -q --break-system-packages h5py requests pyproj numpy >/dev/null 2>&1', { stdio: 'ignore', timeout: 240000 });
+    T('pip'); cp.execSync('python3 ' + path.join(__dirname, 'is2.py'), { stdio: 'inherit', timeout: 900000 });
     const J = JSON.parse(fs.readFileSync('/tmp/is2_out.json', 'utf8'));
     const is2 = { n: J.pts.length, err: J.err, files: J.files, fail: J.fail, dates: {}, surfaces: [] };
     J.pts.forEach((p2) => { is2.dates[p2[3]] = (is2.dates[p2[3]] || 0) + 1; });
@@ -183,7 +186,7 @@ async function demCheck(buf, groups) {
     }
     res.is2 = is2;
     // مراجعة الحفر والردم: هل الأرض الطبيعية في اللوحة واطية في الردم / عالية في الحفر عن الحقيقة؟
-    try { res.cf = cutFillCheck(S, ss, J.pts20 && J.pts20.length ? J.pts20 : J.pts.map((p2) => [p2[0], p2[1], p2[2], p2[3], p2[4], p2[6]]), (lo, la) => proj4('WGS84', best.def, [lo, la])); is2.n20 = (J.pts20 || []).length; }
+    T('is2'); try { res.cf = cutFillCheck(S, ss, J.pts20 && J.pts20.length ? J.pts20 : J.pts.map((p2) => [p2[0], p2[1], p2[2], p2[3], p2[4], p2[6]]), (lo, la) => proj4('WGS84', best.def, [lo, la])); is2.n20 = (J.pts20 || []).length; T('cutfill'); }
     catch (e) { res.cf = { err: String(e && e.message || e).slice(0, 300) }; }
   } catch (e) { res.is2 = { err: String(e && e.message || e).slice(0, 300) }; }
   const c0 = proj4(best.def, 'WGS84', [rp[0][0], rp[0][1]]); res.at = [r2(c0[1]), r2(c0[0])];

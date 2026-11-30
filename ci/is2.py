@@ -9,16 +9,27 @@ try:
     tok = os.environ.get("EARTHDATA_TOKEN", "")
     if not tok: raise Exception("no token")
     sess = requests.Session(); sess.headers["Authorization"] = "Bearer " + tok
+    import time as _tm
     def dl(u):
         fn = "/tmp/is2_" + u.rsplit("/", 1)[1]
-        try:
-            r = sess.get(u, stream=True, timeout=300); r.raise_for_status()
-            with open(fn, "wb") as w:
-                for ch in r.iter_content(8 << 20): w.write(ch)
-            return fn
-        except Exception as e:
-            return "ERR " + str(e)[:200]
+        if os.path.exists(fn) and os.path.getsize(fn) > 0: return fn  # اتنزل قبل كده في نفس التشغيل
+        t0 = _tm.time()
+        for attempt in range(2):
+            try:
+                r = sess.get(u, stream=True, timeout=60); r.raise_for_status()
+                with open(fn + ".part", "wb") as w:
+                    for ch in r.iter_content(4 << 20):
+                        w.write(ch)
+                        if _tm.time() - t0 > 420: raise Exception("slow download")  # ملف بطيء جدًا: نسيبه بدل ما الشغل كله يقف
+                os.replace(fn + ".part", fn)
+                return fn
+            except Exception as e:
+                err = "ERR " + str(e)[:200]
+                if _tm.time() - t0 > 300: break
+        return err
+    import time as _t; _t0 = _t.time()
     with cf.ThreadPoolExecutor(8) as ex: files = list(ex.map(dl, inp["urls"]))
+    print("is2: downloads", len(inp["urls"]), "in", round(_t.time() - _t0, 1), "s", flush=True)
     pyproj.network.set_network_enabled(True)
     tr = pyproj.Transformer.from_crs("EPSG:4979", "EPSG:4326+3855", always_xy=True)
     ep = datetime.datetime(2018, 1, 1)
