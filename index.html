@@ -4619,6 +4619,41 @@ async function qtShowItem(id) {
 
 // ===== مراجعة الأرض الطبيعية بالقمر الصناعي: ICESat-2 (ليزر ناسا 2018 → 2026، ±30سم) + Copernicus (2011–2015) =====
 // السيرفر الكبير بيقارن سطوح اللوحة بنقط القمر، والصفحة بتختار آخر مرور قبل تاريخ بداية المشروع
+// الحكم على الحفر والردم: هل الأرض الطبيعية في اللوحة اتحطت أوطى في الردم / أعلى في الحفر عن الحقيقة؟
+// بناخد مرات مرور القمر قبل بداية المشروع، ونشيل الفرق الثابت في الروبير من أرض محدش لمسها في نفس المرة
+function qtCutFillBox(cf, start) {
+  const box = pjEl('div', 'qsatc'), reg = cf.reg || {}, cal = cf.calib || {};
+  box.appendChild(pjEl('b', '', '⛏ هل كمية الحفر والردم مضروبة؟'));
+  if (!start) { box.appendChild(pjEl('div', 'qhint', 'اكتب تاريخ بداية المشروع الأول.')); return box; }
+  const calOf = (t) => (cal[t] && cal[t][0] >= 8 ? cal[t][1] : reg.dz);
+  if (reg.dz != null) box.appendChild(pjEl('div', 'qhint', 'مناسيب اللوحة ' + (reg.dz < 0 ? 'أعلى' : 'أوطى') + ' من منسوب البحر الحقيقي بـ ' + qtN(Math.abs(reg.dz), 2) + ' م في كل حتة (روبير اللوحة مختلف) — الفرق ده اتشال قبل المقارنة' + (reg.dx || reg.dy ? '، واللوحة اتزحزحت ' + qtN(Math.hypot(reg.dx, reg.dy), 1) + ' م عشان تركب على الأرض' : '') + '.'));
+  const bad = reg.mad != null && reg.mad > 0.8;
+  if (bad) box.appendChild(pjEl('div', 'qsatv', '⚠️ حتى في الأرض اللي محدش لمسها، شكل الأرض الطبيعية في اللوحة مش راكب على القمر (فرق ±' + qtN(reg.mad, 2) + ' م من نقطة لنقطة). يعني الرفع نفسه مش مطابق للطبيعة — اطلب نقط مساحة (GPS) على الطبيعة للتأكد.'));
+  (cf.links || []).forEach((L) => {
+    const ds = Object.keys(L.byDate || {}).filter((t) => t <= start).sort();
+    const row = pjEl('div', 'qhint'); row.appendChild(pjEl('b', '', '«' + L.vol + '» (' + L.base + ' ← ' + L.comp + ')'));
+    box.appendChild(row);
+    [['cut', 'الحفر', L.cut, L.cutA, -1], ['fill', 'الردم', L.fill, L.fillA, 1]].forEach(([k, nm, Q, A, sg]) => {
+      if (!(Q > 0)) return;
+      const per = ds.map((t) => { const v = L.byDate[t][k], c = calOf(t); return v && c != null ? { t, n: v[0], d: v[1] - c } : null; }).filter(Boolean);
+      const N = per.reduce((a, p) => a + p.n, 0);
+      const line = pjEl('div', 'qsatv');
+      if (!per.length || N < 6) { line.textContent = '◻️ ' + nm + ' (' + qtN(Q) + ' م³): القمر ماقاسش كفاية جوه منطقة ' + nm + ' قبل ' + start + ' (' + N + ' نقطة) — مش هقدر أحكم.'; box.appendChild(line); return; }
+      const m = per.reduce((a, p) => a + p.d * p.n, 0) / N;
+      const sd = per.length > 1 ? Math.sqrt(per.reduce((a, p) => a + (p.d - m) ** 2, 0) / (per.length - 1)) / Math.sqrt(per.length) : 0;
+      const unc = Math.max(0.15, sd, (reg.mad || 0.3) / Math.sqrt(N) * 1.5), lim = Math.max(0.3, 2 * unc);
+      const infl = sg * m; // + = الكمية في اللوحة أكبر من الحقيقة
+      const dv = Math.abs(m) * (A || 0), du = unc * (A || 0);
+      const txt = nm + ' (' + qtN(Q) + ' م³): الأرض في اللوحة ' + (m < 0 ? 'أعلى' : 'أوطى') + ' من الحقيقة بـ ' + qtN(Math.abs(m), 2) + ' م ± ' + qtN(unc, 2) + ' (' + N + ' نقطة في ' + per.length + ' مرة مرور قبل البداية)';
+      if (Math.abs(m) <= lim || bad) line.textContent = (bad ? '⚠️ ' : '✅ ') + txt + (bad ? ' — بس دقة المطابقة ضعيفة، فالحكم مش أكيد.' : ' — في حدود دقة القمر، مفيش دليل إن الكمية مضروبة.');
+      else if (infl > 0) line.textContent = '⛔ ' + txt + ' — يعني ' + nm + ' في اللوحة زيادة حوالي ' + qtN(dv) + ' م³ (± ' + qtN(du) + ') عن الحقيقة.';
+      else line.textContent = '⚠️ ' + txt + ' — ده يقلّل ' + nm + ' مش يزوّده (حوالي ' + qtN(dv) + ' م³).';
+      box.appendChild(line);
+    });
+  });
+  box.appendChild(pjEl('small', 'qhint', 'القمر ICESat-2 بيقيس كل 20 م على خطوط مروره، ودقته حوالي 20 سم في الأرض المستوية. الحكم بيعتمد على المرات اللي عدّى فيها قبل تاريخ البداية.'));
+  return box;
+}
 function qtSatBox(x, d) {
   const box = pjEl('div', 'qsat'), hd = pjEl('div', 'qsath');
   const bt = pjEl('button', 'qbtn sm', '🛰 مراجعة الأرض الطبيعية بالقمر الصناعي'); bt.type = 'button';
@@ -4633,6 +4668,7 @@ function qtSatBox(x, d) {
     if (!dem || dem.err || dem.note) { out.appendChild(pjEl('div', 'qhint', '⚠️ ' + ((dem && (dem.err || dem.note)) || 'مفيش نتيجة'))); return; }
     const is2 = dem.is2 || {}, S = (is2.surfaces || []), C = dem.surfaces || [];
     out.appendChild(pjEl('div', 'qhint', 'مكان اللوحة: ' + (dem.crs || '') + ' · مرات مرور القمر ICESat-2 فوق المشروع: ' + Object.keys(is2.dates || {}).length + ' (' + (is2.n || 0) + ' نقطة أرض) · تاريخ بداية المشروع: ' + (start || '—')));
+    if (dem.cf && dem.cf.links && dem.cf.links.length) out.appendChild(qtCutFillBox(dem.cf, start));
     const names = grounds.length ? grounds : S.slice().sort((a, b) => b.n - a.n).slice(0, 3).map((s0) => s0.name);
     const noPts = ((dem.cmr && dem.cmr.dates) || []).filter((t) => !(is2.dates || {})[t]);
     if (noPts.length) out.appendChild(pjEl('div', 'qhint', 'مرات عدّى فيها القمر من غير ما يقيس الأرض (سحاب/غبار أو المسار برة اللوحة): ' + noPts.filter((t) => t >= '2024').join('، ')));
