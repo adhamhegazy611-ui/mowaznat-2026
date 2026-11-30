@@ -55,16 +55,32 @@ function stats(d) {
 // pts: [lat, lon, z (EGM2008), date, rgt, beam]
 // لكل كمية (سطح فرق = تصميم − أساس): نقط القمر جوه منطقة الحفر وجوه منطقة الردم، والفرق (القمر − الأساس)
 // + نقط معايرة: جوه الأرض الطبيعية وبره التصميم (أرض محدش لمسها) — بتشيل أي فرق ثابت في الروبير
+// مطابقة مكان اللوحة على القمر: لو إحداثيات اللوحة مزحزحة (نظام إحداثيات مختلف/روبير مختلف)، بندوّر على الإزاحة
+// (dx, dy) اللي تخلّي نقط القمر في الأرض اللي محدش لمسها تركب على الأرض الطبيعية بأقل فرق — وبعدها الفرق الرأسي dz
+function register(zN, P) {
+  if (P.length < 25) return { dx: 0, dy: 0, dz: null, mad: null, n: P.length };
+  const cost = (dx, dy) => { const r = []; for (const p of P) { const z = zN(p[0] + dx, p[1] + dy); if (z != null) r.push(p[2] - z); } if (r.length < Math.max(20, P.length * 0.6)) return null; const m = q(r, 0.5); return { m, mad: q(r.map((v) => Math.abs(v - m)), 0.5), n: r.length }; };
+  let best = { dx: 0, dy: 0, ...(cost(0, 0) || { mad: 1e9 }) }; const base = best.mad;
+  for (const [R, st] of [[400, 20], [24, 3], [4, 0.5]]) {
+    const cx = best.dx, cy = best.dy;
+    for (let dx = -R; dx <= R; dx += st) for (let dy = -R; dy <= R; dy += st) { const c = cost(cx + dx, cy + dy); if (c && c.mad < best.mad - 1e-9) best = { dx: cx + dx, dy: cy + dy, ...c }; }
+  }
+  return { dx: r2(best.dx), dy: r2(best.dy), dz: r2(best.m), mad: r2(best.mad), mad0: r2(base), n: best.n };
+}
+
 function cutFillCheck(S, ss, pts, toXY) {
   const links = S.volumeLinks(ss).filter((l) => l.base && l.comp);
   if (!links.length) return { note: 'مفيش سطح فرق مربوط بأرض طبيعية وتصميم' };
   const NGL = /ngl|n\.g\.l|eg\b|exist|natural|ground|طبيع|موجود|ارض|أرض/i;
   const bases = [...new Set(links.map((l) => l.base))];
   const ngl = bases.find((s) => NGL.test(s.name) && !/\+/.test(s.name)) || bases.find((s) => NGL.test(s.name)) || bases.slice().sort((a, b) => b.area - a.area)[0];
-  const zN = S.tinLookup(ngl.tin), XY = pts.map((p) => toXY(p[1], p[0]));
+  const zN = S.tinLookup(ngl.tin); let XY = pts.map((p) => toXY(p[1], p[0]));
   const zf = new Map(); const look = (s) => { if (!zf.has(s)) zf.set(s, S.tinLookup(s.tin)); return zf.get(s); };
   // المعايرة: جوه سطح الأرض الطبيعية وبره كل التصميمات
   const comps = [...new Set(links.map((l) => l.comp))];
+  const outside = (x, y) => zN(x, y) != null && !comps.some((c) => look(c)(x, y) != null);
+  const reg = register(zN, pts.map((p, i) => [XY[i][0], XY[i][1], p[2]]).filter((p) => outside(p[0], p[1])));
+  if (reg.mad != null && reg.mad0 != null && (reg.dx || reg.dy) && reg.mad < reg.mad0 * 0.7) XY = XY.map(([x, y]) => [x + reg.dx, y + reg.dy]); else { reg.dx = 0; reg.dy = 0; }
   const calib = {};
   pts.forEach((p, i) => {
     const zn = zN(XY[i][0], XY[i][1]); if (zn == null) return;
@@ -75,7 +91,7 @@ function cutFillCheck(S, ss, pts, toXY) {
   // للمراجعة: لكل نقطة منسوب الأرض الطبيعية في اللوحة ومنطقتها (حفر c / ردم f / بره التصميم o)
   const mainL = links.find((l) => l.base === ngl) || links[0], zB0 = look(mainL.base), zC0 = look(mainL.comp);
   const raw = pts.length <= 6000 ? pts.map((p, i) => { const x = XY[i][0], y = XY[i][1], n = zN(x, y), b = zB0(x, y), c = zC0(x, y); const zone = n == null ? null : (c == null || b == null) ? (comps.some((cc) => look(cc)(x, y) != null) ? 'd' : 'o') : (c - b > 0.05 ? 'f' : c - b < -0.05 ? 'c' : 'z'); return [Math.round(x * 10) / 10, Math.round(y * 10) / 10, p[2], p[3], p[5], n == null ? null : Math.round(n * 100) / 100, zone]; }) : null;
-  const out = { raw, ngl: ngl.name, calib: Object.fromEntries(Object.entries(calib).map(([k, v]) => [k, [v.length, med(v)]])), links: [] };
+  const out = { reg, raw, ngl: ngl.name, calib: Object.fromEntries(Object.entries(calib).map(([k, v]) => [k, [v.length, med(v)]])), links: [] };
   // الكميات: أكبر 4 أسطح فرق
   const volOf = (t) => { let c = 0, f = 0, ca = 0, fa = 0; const V = t.V; for (const T of t.T) { const a = V[T[0]], b = V[T[1]], d = V[T[2]]; const A = Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1])) / 2, z = (a[2] + b[2] + d[2]) / 3; if (z > 0.005) { f += A * z; fa += A; } else if (z < -0.005) { c -= A * z; ca += A; } } return { cut: c, fill: f, cutA: ca, fillA: fa }; };
   const L2 = links.map((l) => ({ l, v: volOf(l.vol.tin) })).sort((a, b) => (b.v.cut + b.v.fill) - (a.v.cut + a.v.fill)).slice(0, 4);
