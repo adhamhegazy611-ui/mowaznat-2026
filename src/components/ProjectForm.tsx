@@ -336,7 +336,7 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
                     </div>
                   </Field>
                   <div className="field wide">
-                    <div className="lab">شيت الموازنة (Excel)<span className="x">بيظهر في «مكان المشروع» كلينك «فتح الشيت»</span></div>
+                    <div className="lab">شيت الموازنة (Excel)<span className="x">بيظهر في «تفاصيل المشروع» كلينك «فتح الشيت»</span></div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                       {sheetFile ? (
                         <span className="file-link xls"><span className="fi">XLS</span>{sheetFile.name} — هيترفع لما تحفظ</span>

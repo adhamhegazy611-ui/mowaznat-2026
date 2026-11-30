@@ -39,7 +39,7 @@ export const COLUMNS: Column[] = [
   { key: 'total_incl', label: 'شامل (مليون)', kind: 'num', width: 96, excel: 'U' },
   { key: 'total_excl', label: 'غير شامل (مليون)', kind: 'num', width: 96, excel: 'V' },
   { key: 'budget_status', label: 'موقف الموازنة', kind: 'text', width: 190, excel: 'W' },
-  { key: 'file_path', label: 'مكان المشروع', kind: 'path', width: 150, excel: 'X' },
+  { key: 'file_path', label: 'تفاصيل المشروع', kind: 'path', width: 150, excel: 'X' },
   { key: 'notes', label: 'ملاحظات مكتب التصميمات', kind: 'longtext', width: 280, excel: 'Y' },
 ]
 
