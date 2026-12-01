@@ -10,6 +10,10 @@
       "includeFiles": "{api/_bin/**,api/_lib/**}",
       "maxDuration": 300,
       "memory": 2048
+    },
+    "api/soil.js": {
+      "maxDuration": 120,
+      "memory": 1024
     }
   },
   "regions": [

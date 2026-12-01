@@ -913,6 +913,7 @@ body:not(.in) footer{color:#6f84a6}
 #qt .qsec{background:rgba(9,22,42,.86);backdrop-filter:blur(10px);border:1px solid var(--bd);border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(2,8,20,.32);align-self:start}
 #qt .qsec{padding:0}#qt .qsec[hidden]{display:none}#qt .qsec>.qls{border-top:0;padding:15px 18px;margin:0}#qt .qsec .qlr{grid-template-columns:minmax(0,1fr) auto;row-gap:2px;padding:12px 18px}#qt .qsec .qlr .ac{grid-column:1/-1;grid-row:2;justify-content:flex-start;margin-inline-start:44px}
 @media (max-width:560px){#qt .qlist.qsecs{grid-template-columns:1fr}}</style>
+<style id="qsoil-css">#qt .qcred{margin:8px 0;padding:8px 12px;border-radius:10px;background:rgba(37,99,235,.07);border:1px solid rgba(37,99,235,.25);font-size:13px;font-weight:600}#qt .qcred.w{background:rgba(234,88,12,.09);border-color:rgba(234,88,12,.45);color:#9a3412}#qt .qsres{display:grid;gap:12px;margin-top:10px}#qt .qsr1{border:1px solid rgba(22,163,74,.4);background:rgba(22,163,74,.06);border-radius:14px;padding:12px 14px;display:grid;gap:8px}#qt .qsr1.none{border-color:rgba(185,28,28,.4);background:rgba(185,28,28,.06);font-weight:700}#qt .qsrh{font-size:16px}#qt .qsrh b{font-size:17px;color:#15803d}#qt .qsro{font-size:12.5px;opacity:.75}#qt .qsrl{display:grid;gap:4px;font-size:14px}#qt .qsrl i{font-style:normal}#qt .qsq{margin:0;padding:8px 12px;border-inline-start:4px solid #eab308;background:rgba(234,179,8,.12);border-radius:8px;font-size:13.5px;line-height:1.7;white-space:pre-wrap}#qt .qsunc{border:1px dashed rgba(234,88,12,.6);border-radius:12px;padding:10px 12px;font-size:13px;display:grid;gap:3px}#qt .qsnote{font-size:12.5px;opacity:.85;display:grid;gap:3px}#qt .qsed{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}#qt .qsv{display:grid;gap:14px;max-height:80vh;overflow:auto;padding:4px}#qt .qsvp{position:relative;border:1px solid rgba(148,163,184,.45);border-radius:8px;overflow:hidden;background:#fff}#qt .qsvp.on{outline:3px solid #eab308}#qt .qsvp img{display:block;width:100%;height:auto}#qt .qsvn{position:absolute;top:6px;left:6px;background:rgba(15,23,42,.75);color:#fff;font-size:12px;padding:2px 8px;border-radius:6px}#qt .qsvh{position:absolute;background:rgba(250,204,21,.32);border:2px solid #eab308;border-radius:4px;pointer-events:none;animation:qsvb 1.2s ease-in-out 3}@keyframes qsvb{50%{background:rgba(250,204,21,.6)}}#qt .qsoilc{max-width:1000px;margin:0 auto 14px;border:1px solid rgba(22,163,74,.4);background:rgba(22,163,74,.06);border-radius:14px;padding:10px 14px;display:grid;gap:6px;font-size:13.5px}#qt .qsoilc .hrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between}#qt .qsrc b{color:#15803d}#qt .qsth{border:1px dashed #16a34a;background:rgba(22,163,74,.08);color:#15803d;border-radius:7px;font:inherit;font-size:11.5px;font-weight:700;padding:2px 6px;cursor:pointer}</style>
 <style id="qrep-css">#qt .qlr.rep{background:rgba(129,140,248,.07)}#qt .qlr.rep .tt b:after{content:"  ↺ من لوحة الإحلال";font-size:11px;color:#a5b4fc;font-weight:700}</style>
 <style id="qtot-css">#qt .qsectot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 18px;border-top:1px dashed rgba(233,165,20,.45);background:rgba(233,165,20,.08)}#qt .qsectot span{color:#dbe5f3;font-size:13px;font-weight:700}#qt .qsectot b{color:var(--ac2,#f5c04a);font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}</style>
 <style id="qdt-css">#qt .qdtabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 auto 12px;max-width:1180px}
@@ -4274,6 +4275,7 @@ async function qtReport(pre) {
   row.append(l1, l2, l3); c.appendChild(row);
   const st = pjEl('div', 'qstat'); c.appendChild(st);
   const box = pjEl('div'); c.appendChild(box);
+  const soilHint = pjEl('div', 'qcred'); soilHint.hidden = !QT_DIG.test(it.value) || !/احلال|إحلال/.test(it.value); const shb = pjEl('button', 'qbtn sm on', '🧪 ده تقرير تربة (توصيات إحلال)؟ اقراه من هنا'); shb.type = 'button'; shb.onclick = () => qtSoil(); soilHint.appendChild(shb); c.insertBefore(soilHint, st); it.addEventListener('input', () => { soilHint.hidden = !/احلال|إحلال/.test(it.value); });
   m.appendChild(c);
   let picks = [], fname = '', file = null;
   const bar = pjEl('div', 'qinsok'); bar.hidden = true;
@@ -4336,6 +4338,218 @@ async function qtReport(pre) {
   c.appendChild(bar);
   if (!it.value) setTimeout(() => it.focus(), 50);
 }
+// ===== تقرير الإحلال (تقرير التربة): الذكاء الاصطناعي بيقرا التقرير (عربي/إنجليزي، حتى لو سكانر) ويطلّع نوع تربة الإحلال وسمكها وعمق الحفر والستيشنات — وانت بتراجع وتعتمد =====
+async function qtPdfLib() {
+  if (!PDFJS) { await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }); PDFJS = window.pdfjsLib; PDFJS.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; }
+  return PDFJS;
+}
+async function qtAI(body) {
+  try {
+    const { data: { session: s } } = await sb.auth.getSession();
+    const r = await fetch('/api/soil' + (body ? '' : '?credits=1'), { method: body ? 'POST' : 'GET', cache: 'no-store', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (s && s.access_token) }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({})); j._status = r.status; return j;
+  } catch (e) { return { error: 'net', _status: 0 }; }
+}
+const QT_AI_REP = 0.07; // تكلفة تقرير متوسط (~12 صفحة) بالدولار — للتقدير بس
+let QT_CRED = null;
+async function qtCredits(force) {
+  if (!force && QT_CRED && Date.now() - QT_CRED.at < 10 * 60000) return QT_CRED;
+  const c = await qtAI(); QT_CRED = { ...c, at: Date.now() }; return QT_CRED;
+}
+// سطر الرصيد: { t: النص، w: تحذير؟ }
+function qtCredMsg(c) {
+  if (!c) return { t: '', w: false };
+  if (c.error && /credit card/i.test(c.error)) return { t: '⚠️ الرصيد المجاني ($5 في الشهر) لسه مش متفعّل — لازم تضيف كارت في حساب Vercel (للتأكيد بس، مش هيتخصم منه حاجة طول ما انت على الرصيد المجاني).', w: true };
+  if (c.balance == null) return { t: '⚠️ مش قادر أعرف الرصيد دلوقتي' + (c.error ? ' (' + String(c.error).slice(0, 80) + ')' : ''), w: true };
+  const b = c.balance, n = Math.floor(b / QT_AI_REP);
+  if (b <= 0.005) return { t: '⛔ رصيد قراءة التقارير خلص الشهر ده — بيتجدد تلقائي كل 30 يوم.', w: true };
+  if (b < 1) return { t: '⚠️ رصيد قراءة التقارير قرب يخلص: فاضل $' + b.toFixed(2) + ' من $5 (حوالي ' + n + ' تقرير). بيتجدد كل 30 يوم.', w: true };
+  return { t: '💳 رصيد قراءة التقارير: $' + b.toFixed(2) + ' من $5 الشهر ده (يكفي حوالي ' + n + ' تقرير)', w: false };
+}
+// صفحات التقرير صور JPEG (عشان التقارير المتصوّرة سكانر والعربي اللي نصه بيبوظ في الـ PDF)
+async function qtSoilPages(files, onProg) {
+  const out = [], MAXP = 60;
+  const push = (cv, n) => { const url = cv.toDataURL('image/jpeg', 0.72); out.push({ n, url, img: url.split(',')[1], w: cv.width, h: cv.height }); };
+  const fit = (w, h) => Math.min(1, 1560 / Math.max(w, h));
+  for (const f of files) {
+    if (out.length >= MAXP) break;
+    if (/^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name)) {
+      const im = await createImageBitmap(f), s = fit(im.width, im.height), cv = document.createElement('canvas');
+      cv.width = Math.round(im.width * s); cv.height = Math.round(im.height * s); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      push(cv, out.length + 1); onProg && onProg(out.length); continue;
+    }
+    const L = await qtPdfLib(), pdf = await L.getDocument({ data: await f.arrayBuffer() }).promise;
+    for (let p = 1; p <= pdf.numPages && out.length < MAXP; p++) {
+      const pg = await pdf.getPage(p), v0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 1560 / Math.max(v0.width, v0.height) });
+      const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+      await pg.render({ canvasContext: cx, viewport: vp }).promise;
+      push(cv, out.length + 1); onProg && onProg(out.length, pdf.numPages);
+    }
+  }
+  return out;
+}
+const qtSoilEst = (pages) => pages.reduce((t, p) => t + (p.w * p.h / 750) * 2e-6, 0) + Math.ceil(pages.length / 14) * 0.02;
+// دمج نتايج أجزاء التقرير (التقارير الكبيرة بتتبعت على أجزاء)
+function qtSoilMerge(parts) {
+  const R = { found: false, project: '', consultant: '', report_date: '', recommendations: [], other_notes: [], uncertain: [] };
+  parts.forEach((x) => { if (!x) return; R.found = R.found || !!x.found; ['project', 'consultant', 'report_date'].forEach((k) => { if (!R[k] && x[k]) R[k] = x[k]; });
+    (x.recommendations || []).forEach((r) => r && (r.soil_type || r.quote) && R.recommendations.push(r));
+    ['other_notes', 'uncertain'].forEach((k) => (x[k] || []).forEach((s) => s && String(s).trim() && !R[k].includes(s) && R[k].push(s))); });
+  if (R.recommendations.length) R.found = true;
+  return R;
+}
+const qtM = (v) => (v == null || v === '' || !isFinite(+v) || !(+v > 0) ? null : (+v).toFixed(2) + ' م');
+function qtSoilLines(r) {
+  const L = [];
+  L.push(['📍', r.from_station || r.to_station ? 'الإحلال من ستيشن ' + (r.from_station || '؟') + ' لـ ' + (r.to_station || '؟') + (r.location_note ? ' — ' + r.location_note : '') : (r.location_note || 'المكان مش محدد بستيشنات في التقرير')]);
+  if (qtM(r.replacement_thickness_m)) L.push(['📏', 'سمك طبقة الإحلال: ' + qtM(r.replacement_thickness_m)]);
+  if (qtM(r.excavation_depth_m)) L.push(['⛏️', 'عمق الحفر: ' + qtM(r.excavation_depth_m) + (r.depth_reference ? ' (' + r.depth_reference + ')' : '')]);
+  else if (r.depth_reference) L.push(['⛏️', 'منسوب الحفر: ' + r.depth_reference]);
+  if (r.alternatives) L.push(['🔁', 'بدائل: ' + r.alternatives]);
+  if (r.compaction) L.push(['🔨', 'الدمك: ' + r.compaction]);
+  if (r.condition) L.push(['⚠️', 'الشرط: ' + r.condition]);
+  return L;
+}
+async function qtSoil(back) {
+  const p = QT.cur; back = typeof back === 'function' ? back : qtProject;
+  const m = qtMain(p.name + ' — تقرير الإحلال', back);
+  const c = pjEl('div', 'qcard qsoil'); c.appendChild(pjEl('h3', '', '🧪 قراءة تقرير الإحلال (تقرير التربة)'));
+  c.appendChild(pjEl('div', 'qhint', 'ارفع تقرير الاستشاري (PDF أو صور، عربي أو إنجليزي، حتى لو متصوّر سكانر). هقرا التقرير كله وأطلّعلك نوع تربة الإحلال اللي الاستشاري موصي بيها، وسمكها، وعمق الحفر، ومن ستيشن كام لكام — وكل معلومة جنبها الجملة من التقرير ورقم الصفحة. انت تراجع وتعدّل وبعدين تعتمد.'));
+  const cred = pjEl('div', 'qcred'); c.appendChild(cred);
+  const showCred = (cc) => { const x = qtCredMsg(cc); cred.textContent = x.t; cred.classList.toggle('w', x.w); cred.hidden = !x.t; };
+  cred.textContent = '…'; qtCredits(true).then(showCred);
+  const row = pjEl('div', 'qrow');
+  const l3 = pjEl('label', 'qf'); l3.appendChild(pjEl('span', '', 'ملف التقرير')); const fi = pjEl('input'); fi.type = 'file'; fi.accept = '.pdf,image/*'; fi.multiple = true; l3.appendChild(fi);
+  row.append(l3); c.appendChild(row);
+  const st = pjEl('div', 'qstat'); c.appendChild(st);
+  const act = pjEl('div', 'hb'); const go = pjEl('button', 'qbtn on', '🔍 اقرا التقرير'); go.type = 'button'; go.hidden = true; act.appendChild(go); c.appendChild(act);
+  const res = pjEl('div', 'qsres'); c.appendChild(res);
+  m.appendChild(c);
+  const vw = pjEl('div', 'qcard'); vw.hidden = true; vw.append(pjEl('h3', '', '📄 التقرير زي ما هو')); const pgs = pjEl('div', 'qsv'); vw.appendChild(pgs); m.appendChild(vw);
+  let PAGES = [], FILES = [], OUT = null, META = null;
+  const pageEl = (n) => pgs.querySelector('[data-n="' + n + '"]');
+  const showAt = (r) => {
+    pgs.querySelectorAll('.qsvh').forEach((h) => h.remove()); pgs.querySelectorAll('.qsvp.on').forEach((x) => x.classList.remove('on'));
+    const pe = pageEl(r.page); if (!pe) return; pe.classList.add('on');
+    const b = Array.isArray(r.box) && r.box.length === 4 && r.box.every((v) => isFinite(+v)) ? r.box.map(Number) : null;
+    if (b) { const h = pjEl('div', 'qsvh'); h.style.left = Math.max(0, b[0] / 10 - 1) + '%'; h.style.top = Math.max(0, b[1] / 10 - 0.6) + '%'; h.style.width = Math.min(100, (b[2] - b[0]) / 10 + 2) + '%'; h.style.height = Math.min(100, (b[3] - b[1]) / 10 + 1.2) + '%'; pe.appendChild(h); }
+    pe.scrollIntoView({ behavior: 'smooth', block: b ? 'center' : 'start' });
+  };
+  fi.onchange = async () => {
+    FILES = [...fi.files]; if (!FILES.length) return; OUT = null; res.textContent = ''; pgs.textContent = ''; go.hidden = true;
+    if (FILES.some((f) => f.size > 40 * 1048576)) { st.textContent = 'الملف أكبر من 40 ميجا'; return; }
+    st.innerHTML = '<span class="spin"></span> بيجهّز صفحات التقرير…';
+    try { PAGES = await qtSoilPages(FILES, (k, n) => { st.innerHTML = '<span class="spin"></span> بيجهّز صفحة ' + k + (n ? ' من ' + n : '') + '…'; }); }
+    catch (e) { st.textContent = '⚠️ تعذّر فتح الملف — جرّب PDF تاني'; return; }
+    if (!PAGES.length) { st.textContent = '⚠️ الملف فاضي'; return; }
+    PAGES.forEach((pg) => { const d = pjEl('div', 'qsvp'); d.dataset.n = pg.n; const im = new Image(); im.src = pg.url; im.alt = 'صفحة ' + pg.n; d.append(im, pjEl('span', 'qsvn', 'صفحة ' + pg.n)); pgs.appendChild(d); });
+    vw.hidden = false;
+    const est = qtSoilEst(PAGES);
+    st.textContent = PAGES.length + ' صفحة — القراءة هتاخد حوالي $' + est.toFixed(2) + ' من الرصيد' + (PAGES.length >= 60 ? ' (أول 60 صفحة بس)' : '');
+    go.hidden = false;
+  };
+  go.onclick = async () => {
+    if (!PAGES.length) return;
+    const cc = await qtCredits(true); showCred(cc);
+    const est = qtSoilEst(PAGES);
+    if (cc.error && /credit card/i.test(cc.error)) { st.textContent = 'الرصيد المجاني مش متفعّل — ضيف كارت في Vercel الأول'; return; }
+    if (cc.balance != null && cc.balance < est) { if (!confirm('الرصيد الباقي $' + cc.balance.toFixed(2) + ' وممكن ميكفيش التقرير ده (حوالي $' + est.toFixed(2) + ').\nتكمّل؟')) return; }
+    else if (cc.balance != null && cc.balance < 1) { if (!confirm('⚠️ الرصيد قرب يخلص: فاضل $' + cc.balance.toFixed(2) + '.\nالقراءة دي هتاخد حوالي $' + est.toFixed(2) + '. تكمّل؟')) return; }
+    go.disabled = true; res.textContent = '';
+    // أجزاء ≤ 3.5 ميجا (حد السيرفر 4.5)
+    const chunks = []; let cur = [], sz = 0;
+    PAGES.forEach((pg) => { const s = pg.img.length; if (cur.length && sz + s > 3.5e6) { chunks.push(cur); cur = []; sz = 0; } cur.push(pg); sz += s; }); if (cur.length) chunks.push(cur);
+    const parts = []; let cost = 0, model = '', last = null;
+    for (let i = 0; i < chunks.length; i++) {
+      const ch = chunks[i];
+      st.innerHTML = '<span class="spin"></span> بيقرا التقرير' + (chunks.length > 1 ? ' — صفحات ' + ch[0].n + '–' + ch[ch.length - 1].n : '') + '… (ممكن ياخد دقيقة)';
+      const j = await qtAI({ name: FILES.map((f) => f.name).join(' + '), pages: ch.map((pg) => ({ n: pg.n, img: pg.img })) });
+      if (j._status !== 200) {
+        go.disabled = false;
+        st.textContent = j.error === 'no-credit' ? '⛔ الرصيد خلص — بيتجدد كل 30 يوم' : /credit card/i.test(j.error || '') ? 'الرصيد المجاني مش متفعّل — ضيف كارت في Vercel الأول' : j._status === 413 ? 'التقرير تقيل على السيرفر — جرّب ملف أصغر' : '⚠️ تعذّرت القراءة' + (j.error ? ' (' + String(j.error).slice(0, 100) + ')' : '') + ' — جرّب تاني';
+        if (j.credits) showCred(j.credits); return;
+      }
+      parts.push(j.result); cost += +j.cost || 0; model = j.model; last = j.credits;
+    }
+    go.disabled = false; if (last) { QT_CRED = { ...last, at: Date.now() }; showCred(last); }
+    OUT = qtSoilMerge(parts); META = { cost: +cost.toFixed(4), model };
+    st.textContent = 'القراءة دي كلفت $' + cost.toFixed(3) + (last && last.balance != null ? ' — الباقي $' + last.balance.toFixed(2) : '');
+    draw();
+  };
+  function draw() {
+    res.textContent = '';
+    if (!OUT.found || !OUT.recommendations.length) {
+      res.appendChild(pjEl('div', 'qsr1 none', '❌ ملقتش في التقرير ده توصية إحلال. اتأكد إن ده تقرير التربة/الجسات بتاع المشروع.'));
+    }
+    const hd = [OUT.project && 'المشروع: ' + OUT.project, OUT.consultant && 'الاستشاري: ' + OUT.consultant, OUT.report_date && 'التاريخ: ' + OUT.report_date].filter(Boolean).join(' · ');
+    if (hd) res.appendChild(pjEl('div', 'qhint', hd));
+    OUT.recommendations.forEach((r, i) => {
+      const b = pjEl('div', 'qsr1');
+      const h = pjEl('div', 'qsrh'); h.append('✅ اخترت نوع التربة من التقرير: ', pjEl('b', '', r.soil_type || '—')); b.appendChild(h);
+      if (r.soil_type_original && r.soil_type_original !== r.soil_type) b.appendChild(pjEl('div', 'qsro', 'زي ما مكتوب: ' + r.soil_type_original));
+      const ul = pjEl('div', 'qsrl'); qtSoilLines(r).forEach(([ic, t]) => { const d = pjEl('div'); d.append(pjEl('i', '', ic), document.createTextNode(' ' + t)); ul.appendChild(d); }); b.appendChild(ul);
+      if (r.quote) { const q = pjEl('blockquote', 'qsq', r.quote); q.dir = 'auto'; b.appendChild(q); }
+      const hb = pjEl('div', 'hb');
+      if (r.page) { const pb = pjEl('button', 'qbtn sm', '📄 صفحة ' + r.page + ' — وريني في التقرير'); pb.type = 'button'; pb.onclick = () => showAt(r); hb.appendChild(pb); }
+      const eb = pjEl('button', 'qbtn sm', '✎ تعديل'); eb.type = 'button'; eb.onclick = () => edit(b, r); hb.appendChild(eb);
+      const xb = pjEl('button', 'qbtn sm', '✕ شيلها'); xb.type = 'button'; xb.onclick = () => { OUT.recommendations.splice(i, 1); draw(); }; hb.appendChild(xb);
+      b.appendChild(hb); res.appendChild(b);
+    });
+    if (OUT.uncertain.length) { const u = pjEl('div', 'qsunc'); u.appendChild(pjEl('b', '', '🤔 حاجات مش واضحة في التقرير — راجعها:')); OUT.uncertain.forEach((s) => u.appendChild(pjEl('div', '', '• ' + s))); res.appendChild(u); }
+    if (OUT.other_notes.length) { const u = pjEl('div', 'qsnote'); u.appendChild(pjEl('b', '', 'ملاحظات تانية من التقرير:')); OUT.other_notes.forEach((s) => u.appendChild(pjEl('div', '', '• ' + s))); res.appendChild(u); }
+    const ab = pjEl('div', 'hb');
+    const ok = pjEl('button', 'qbtn on', '✓ اعتمد واحفظ في المشروع'); ok.type = 'button'; ok.disabled = !OUT.recommendations.length; ok.onclick = save;
+    const add = pjEl('button', 'qbtn', '+ توصية بإيدي'); add.type = 'button'; add.onclick = () => { OUT.recommendations.push({ soil_type: '', page: null, quote: '' }); OUT.found = true; draw(); edit(res.querySelectorAll('.qsr1')[OUT.recommendations.length - 1], OUT.recommendations[OUT.recommendations.length - 1]); };
+    ab.append(ok, add); res.appendChild(ab);
+  }
+  function edit(b, r) {
+    b.textContent = ''; b.classList.add('ed');
+    const F = [['soil_type', 'نوع تربة الإحلال'], ['replacement_thickness_m', 'سمك طبقة الإحلال (م)'], ['excavation_depth_m', 'عمق الحفر (م)'], ['depth_reference', 'العمق من منسوب'], ['from_station', 'من ستيشن'], ['to_station', 'لـ ستيشن'], ['location_note', 'المكان (لو مش بستيشنات)'], ['compaction', 'الدمك'], ['condition', 'الشرط']];
+    const ins = {}; const g = pjEl('div', 'qsed');
+    F.forEach(([k, lab]) => { const l = pjEl('label', 'qf'); l.appendChild(pjEl('span', '', lab)); const i = pjEl('input'); i.type = 'text'; i.value = r[k] == null ? '' : String(r[k]); l.appendChild(i); ins[k] = i; g.appendChild(l); });
+    b.appendChild(g);
+    const sv = pjEl('button', 'qbtn on sm', '✓ تمام'); sv.type = 'button';
+    sv.onclick = () => { F.forEach(([k]) => { let v = ins[k].value.trim(); if (/_m$/.test(k)) { v = v.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g, '.'); let n = parseFloat(v); if (/سم|cm/i.test(v) || n > 5) n = n / 100; r[k] = isFinite(n) && n > 0 ? +n.toFixed(3) : null; } else r[k] = v || null; }); r.edited = true; draw(); };
+    const hb = pjEl('div', 'hb'); hb.appendChild(sv); b.appendChild(hb);
+  }
+  async function save() {
+    const ok = res.querySelector('.qbtn.on'); if (ok) ok.disabled = true;
+    st.innerHTML = '<span class="spin"></span> بيحفظ…';
+    let path = null;
+    try { const f = FILES[0]; const pth = p.id + '/soil-' + Date.now() + '-' + (f.name.replace(/[^\w.\-]+/g, '_').replace(/^_+/, '') || 'report.pdf'); const u = await sb.storage.from('qt').upload(pth, f, { upsert: false, contentType: f.type || 'application/octet-stream' }); if (!u.error) path = pth; } catch (e) { /* */ }
+    const rec = { file: FILES.map((f) => f.name).join(' + '), path, at: new Date().toISOString(), pages: PAGES.length, project: OUT.project || '', consultant: OUT.consultant || '', report_date: OUT.report_date || '', recs: OUT.recommendations, uncertain: OUT.uncertain, notes: OUT.other_notes, ...META };
+    const soil = [...(Array.isArray(p.soil) ? p.soil : []), rec];
+    const { error } = await sb.from('qt_projects').update({ soil, updated_at: new Date().toISOString() }).eq('id', p.id);
+    if (error) { st.textContent = 'تعذّر الحفظ: ' + error.message; if (ok) ok.disabled = false; return; }
+    p.soil = soil; qtProject();
+  }
+}
+// سمك الإحلال من آخر تقرير معتمد (لو رقم واحد بس)
+function qtSoilTh() {
+  const s = QT.cur && Array.isArray(QT.cur.soil) && QT.cur.soil[QT.cur.soil.length - 1]; if (!s) return null;
+  const v = [...new Set((s.recs || []).map((r) => +r.replacement_thickness_m).filter((x) => x > 0))];
+  return v.length === 1 ? v[0] : null;
+}
+// كارت تقرير الإحلال في صفحة المشروع
+function qtSoilCard(m) {
+  const S = QT.cur && Array.isArray(QT.cur.soil) ? QT.cur.soil : []; if (!S.length) return;
+  const s = S[S.length - 1], c = pjEl('div', 'qsoilc');
+  const h = pjEl('div', 'hrow'); h.appendChild(pjEl('b', '', '🧪 تقرير الإحلال المعتمد' + (S.length > 1 ? ' (آخر ' + S.length + ')' : '') + ': ' + s.file));
+  const hb = pjEl('span', 'hb');
+  if (s.path) { const ob = pjEl('button', 'qbtn sm', '📄 فتح التقرير'); ob.type = 'button'; ob.onclick = async () => { const { data } = await sb.storage.from('qt').createSignedUrl(s.path, 600); if (data && data.signedUrl) window.open(data.signedUrl, '_blank'); }; hb.appendChild(ob); }
+  const nb = pjEl('button', 'qbtn sm', '🔄 تقرير تاني'); nb.type = 'button'; nb.onclick = () => qtSoil(); hb.appendChild(nb);
+  const db = pjEl('button', 'qbtn sm danger', '✕'); db.type = 'button'; db.title = 'شيل التقرير ده من المشروع';
+  db.onclick = async () => { if (!confirm('تشيل تقرير «' + s.file + '» من المشروع؟')) return; const soil = S.slice(0, -1); const { error } = await sb.from('qt_projects').update({ soil }).eq('id', QT.cur.id); if (error) return alert('تعذّر'); if (s.path) qtRm([s.path]).catch(() => {}); QT.cur.soil = soil; qtProject(); };
+  hb.appendChild(db); h.appendChild(hb); c.appendChild(h);
+  (s.recs || []).forEach((r) => {
+    const d = pjEl('div', 'qsrc'); d.append(pjEl('b', '', r.soil_type || '—'));
+    const t = qtSoilLines(r).filter(([ic]) => ['📍', '📏', '⛏️'].includes(ic)).map(([, x]) => x).join(' · ');
+    d.append(pjEl('span', '', ' — ' + t + (r.page ? ' (صفحة ' + r.page + ')' : '')));
+    c.appendChild(d);
+  });
+  m.appendChild(c);
+}
 // تغيير اسم بند (كل لوحه) — والربط بالموازنة بيتنقل للاسم الجديد
 async function qtRename(G) {
   const sys = (await qtSysItems()) || [];
@@ -4376,16 +4590,18 @@ function qtProject() {
   del.onclick = async () => { if (!confirm('حذف المشروع «' + p.name + '» بكل لوحه؟')) return; const paths = QT.items.map((x) => x.file_path).filter(Boolean); if (paths.length) await qtRm(paths); await sb.from('qt_projects').delete().eq('id', p.id); qtHome(); };
   const bg = pjEl('button', 'qbtn gold2', '💰 التسعير والموازنة ←'); bg.type = 'button'; bg.title = 'ابعت الكميات لتحليل الأسعار وطلّع الموازنة'; bg.onclick = qtBudget; bg.disabled = !QT.items.length;
   const rp = pjEl('button', 'qbtn', '📄 إضافة تقرير'); rp.type = 'button'; rp.title = 'كمية من تقرير (PDF / Excel) بدل اللوحة'; rp.onclick = () => qtReport();
+  const sl = pjEl('button', 'qbtn', '🧪 تقرير الإحلال'); sl.type = 'button'; sl.title = 'اقرا تقرير التربة وطلّع نوع تربة الإحلال وسمكها والستيشنات'; sl.onclick = () => qtSoil();
   const mn = pjEl('button', 'qbtn', '✎ بند يدوي'); mn.type = 'button'; mn.title = 'بند بكمية بتكتبها بإيدك من غير لوحة'; mn.onclick = () => qtManual();
   const cmd = pjEl('button', 'qbtn on', '⋯ الأوامر ▾'); cmd.type = 'button';
   cmd.onclick = (ev) => {
     ev.stopPropagation(); document.querySelectorAll('.pmenu').forEach((x) => x.remove());
     const mu = pjEl('div', 'pmenu qmenu'), r0 = cmd.getBoundingClientRect(); mu.style.top = (r0.bottom + 6) + 'px'; mu.style.left = Math.max(8, r0.left) + 'px';
-    [[bg, '💰 التسعير والموازنة'], [add, '+ إضافة لوحة'], [rp, '📄 إضافة تقرير'], [mn, '✎ بند يدوي'], [ex, '📊 تصدير Excel'], [ed, '✏️ تعديل الاسم'], [del, '🗑 حذف المشروع']].forEach(([b0, t]) => { const x = pjEl('button', b0 === del ? 'red' : '', t); x.type = 'button'; if (b0.disabled) { x.disabled = true; x.style.opacity = '.45'; } x.onclick = () => { mu.remove(); b0.onclick(); }; mu.appendChild(x); });
+    [[bg, '💰 التسعير والموازنة'], [add, '+ إضافة لوحة'], [rp, '📄 إضافة تقرير'], [sl, '🧪 تقرير الإحلال'], [mn, '✎ بند يدوي'], [ex, '📊 تصدير Excel'], [ed, '✏️ تعديل الاسم'], [del, '🗑 حذف المشروع']].forEach(([b0, t]) => { const x = pjEl('button', b0 === del ? 'red' : '', t); x.type = 'button'; if (b0.disabled) { x.disabled = true; x.style.opacity = '.45'; } x.onclick = () => { mu.remove(); b0.onclick(); }; mu.appendChild(x); });
     document.body.appendChild(mu);
     setTimeout(() => document.addEventListener('click', function f(e2) { if (!mu.contains(e2.target)) { mu.remove(); document.removeEventListener('click', f); } }), 0);
   };
   bg.textContent = '💰 التسعير'; hb.append(bg, cmd); hero.appendChild(hb); m.appendChild(hero);
+  qtSoilCard(m);
   if (!QT.items.length) { qtSummary(m); m.appendChild(pjEl('div', 'qempty', 'ارفع أول لوحة: اكتب البند واختار ملف DWG، والكمية هتطلع لوحدها.')); return; }
   if (QT.tab === 'det' && QT.ditem && QT.items.some((x) => x.id === QT.ditem)) {
     const bk = pjEl('button', 'qbtn qback', '→ رجوع للبنود'); bk.type = 'button'; bk.onclick = () => { QT.tab = 'sum'; QT.ditem = null; qtProject(); };
@@ -4477,6 +4693,7 @@ function qtThField(x) {
   const on = qtOrigQ(x) != null && +x.thickness > 0;
   const inp = pjEl('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.placeholder = '—'; inp.value = on ? String(+x.thickness) : '';
   w.append(pjEl('span', '', 'سمك'), inp, pjEl('span', '', 'م'));
+  { const sth = /احلال|إحلال/.test(x.item) && !on ? qtSoilTh() : null; if (sth) { const sb2 = pjEl('button', 'qsth', 'التقرير: ' + (+sth).toFixed(2)); sb2.type = 'button'; sb2.title = 'سمك طبقة الإحلال من تقرير التربة المعتمد — هيسألك قبل ما يطبق'; sb2.onclick = (e) => { e.preventDefault(); e.stopPropagation(); inp.value = String(sth); inp.onchange(); }; w.appendChild(sb2); } }
   ['click', 'mousedown', 'keydown'].forEach((ev) => w.addEventListener(ev, (e) => e.stopPropagation()));
   inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); };
   inp.onchange = async () => {
@@ -4997,7 +5214,7 @@ async function qtSysItems() {
 async function qtAdd(pre, files0) {
   pre = typeof pre === 'string' ? pre : '';
   const p = QT.cur; const m = qtMain(p.name + (pre ? ' — لوحة جديدة لبند ' + pre : ' — لوحة جديدة'), qtProject);
-  const tabs = pjEl('div', 'qrtabs'), tL = pjEl('button', 'on', '📐 لوحة'), tR = pjEl('button', '', '📄 تقرير'); tL.type = tR.type = 'button'; tabs.append(tL, tR); m.appendChild(tabs);
+  const tabs = pjEl('div', 'qrtabs'), tL = pjEl('button', 'on', '📐 لوحة'), tR = pjEl('button', '', '📄 تقرير'), tS = pjEl('button', '', '🧪 تقرير إحلال (تربة)'); tL.type = tR.type = tS.type = 'button'; tabs.append(tL, tR, tS); m.appendChild(tabs);
   const c = pjEl('div', 'qcard');
   c.appendChild(pjEl('h3', '', 'لوحة جديدة'));
   const row = pjEl('div', 'qrow');
@@ -5020,6 +5237,7 @@ async function qtAdd(pre, files0) {
   fW.append(flt, chips); insR.append(ins, fW); insW.appendChild(insR);
   // التعليمات أوبشن: مقفولة افتراضياً والحسبة بتمشي عادي زي الأول
   tR.onclick = () => qtReport(it.value.trim() || pre);
+  tS.onclick = () => qtSoil(() => qtAdd(pre));
   const insT = pjEl('button', 'qbtn sm qinst', '⚙️ تعليمات اللوحة (اختياري)'); insT.type = 'button';
   insW.hidden = true; c.append(insT, insW);
   const insOpen = () => insW.hidden === false;
