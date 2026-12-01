@@ -6,7 +6,7 @@ import { api } from '../lib/api'
 import type { Project } from '../lib/types'
 
 // توحيد الكتابة: همزات، تاء مربوطة، ي/ى/ی، ك/ک، أرقام هندي، «Copy of» و«- Copy»
-const base = (s: string) => s.replace(/^.*[\\/]/, '').replace(/\.(xlsx|xlsm|xls|xlsb|csv)$/i, '').replace(/^\s*copy of\s*/i, '').replace(/\s*-\s*copy\s*$/i, '').toLowerCase()
+const base = (s: string) => s.normalize('NFC').replace(/[\u064B-\u0652\u0670]/g, '').replace(/^.*[\\/]/, '').replace(/\.(xlsx|xlsm|xls|xlsb|csv)$/i, '').replace(/^\s*copy of\s*/i, '').replace(/\s*-\s*copy\s*$/i, '').toLowerCase()
   .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/[ىی]/g, 'ي').replace(/ک/g, 'ك').replace(/ـ/g, '')
   .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
 const norm = (s: string) => base(s).replace(/[^\p{L}\p{N}]/gu, '')
