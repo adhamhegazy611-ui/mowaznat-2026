@@ -8,6 +8,7 @@ import AdminPage from './components/AdminPage'
 import HistoryList from './components/HistoryList'
 import { viewSheet } from './components/SheetViewer'
 import { editSheet } from './components/SheetEditor'
+import { bulkImport } from './components/BulkImport'
 import type { HistoryEntry } from './lib/types'
 import type { FieldKey } from './lib/columns'
 import type { QuickKey } from './lib/util'
@@ -158,6 +159,9 @@ export default function App() {
           {canEdit && <button className={page === 'history' ? 'active' : ''} onClick={() => go('history')}>سجل التعديلات</button>}
           {isAdmin && (
             <button className={page === 'admin' ? 'active' : ''} onClick={() => go('admin')}>الإدارة</button>
+          )}
+          {isAdmin && projects && !DEMO && (
+            <button onClick={() => bulkImport(projects, () => void loadProjects())} title="رفع ملفات موازنات كتير مرة واحدة وربط كل ملف بمشروعه">📥 استيراد موازنات</button>
           )}
         </nav>
         <div className="user">
