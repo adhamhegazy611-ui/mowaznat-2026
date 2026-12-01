@@ -4350,26 +4350,24 @@ async function qtAI(body) {
     const j = await r.json().catch(() => ({})); j._status = r.status; return j;
   } catch (e) { return { error: 'net', _status: 0 }; }
 }
-const QT_AI_REP = 0.07; // تكلفة تقرير متوسط (~12 صفحة) بالدولار — للتقدير بس
-let QT_CRED = null;
-async function qtCredits(force) {
-  if (!force && QT_CRED && Date.now() - QT_CRED.at < 10 * 60000) return QT_CRED;
-  const c = await qtAI(); QT_CRED = { ...c, at: Date.now() }; return QT_CRED;
-}
-// سطر الرصيد: { t: النص، w: تحذير؟ }
-function qtCredMsg(c) {
-  if (!c) return { t: '', w: false };
-  if (c.error && /credit card/i.test(c.error)) return { t: '⚠️ الرصيد المجاني ($5 في الشهر) لسه مش متفعّل — لازم تضيف كارت في حساب Vercel (للتأكيد بس، مش هيتخصم منه حاجة طول ما انت على الرصيد المجاني).', w: true };
-  if (c.balance == null) return { t: '⚠️ مش قادر أعرف الرصيد دلوقتي' + (c.error ? ' (' + String(c.error).slice(0, 80) + ')' : ''), w: true };
-  const b = c.balance, n = Math.floor(b / QT_AI_REP);
-  if (b <= 0.005) return { t: '⛔ رصيد قراءة التقارير خلص الشهر ده — بيتجدد تلقائي كل 30 يوم.', w: true };
-  if (b < 1) return { t: '⚠️ رصيد قراءة التقارير قرب يخلص: فاضل $' + b.toFixed(2) + ' من $5 (حوالي ' + n + ' تقرير). بيتجدد كل 30 يوم.', w: true };
-  return { t: '💳 رصيد قراءة التقارير: $' + b.toFixed(2) + ' من $5 الشهر ده (يكفي حوالي ' + n + ' تقرير)', w: false };
+const QT_AI_DAY = 20; // حد اليوم المجاني للموديل الأدق (Gemini) — بيتجدد 12 بالليل بتوقيت كاليفورنيا ≈ 10 الصبح بتوقيت مصر
+// بداية «يوم» Google (منتصف الليل بتوقيت المحيط الهادي)
+function qtAIDay0() { const now = new Date(), la = new Date(now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' })); return new Date(new Date(la.getFullYear(), la.getMonth(), la.getDate()).getTime() + (now - la)); }
+async function qtAIUsed() { try { const { count } = await sb.from('qt_ai_log').select('id', { count: 'exact', head: true }).gte('at', qtAIDay0().toISOString()); return count || 0; } catch (e) { return null; } }
+async function qtAILog(model, pages, ok) { try { await sb.from('qt_ai_log').insert({ model, pages, ok }); } catch (e) { /* */ } }
+// سطر الاستهلاك: { t: النص، w: تحذير؟ }
+function qtUseMsg(n, ready) {
+  if (ready === false) return { t: '⚠️ مفتاح Gemini لسه مش متركّب على السيرفر', w: true };
+  if (n == null) return { t: '', w: false };
+  const left = Math.max(0, QT_AI_DAY - n);
+  if (left <= 0) return { t: '⚠️ الحد المجاني للموديل الأدق خلص النهارده (' + n + ' قراءة). ممكن تقرا بموديل أقل شوية في الدقة، أو تستنى لحد حوالي 10 الصبح بتوقيت مصر.', w: true };
+  if (left <= 5) return { t: '⚠️ قرّب يخلص: فاضل ' + left + ' قراءة من ' + QT_AI_DAY + ' النهارده. بيتجدد حوالي 10 الصبح بتوقيت مصر.', w: true };
+  return { t: '🆓 مجاني — قريت النهارده ' + n + ' من ' + QT_AI_DAY + ' (بيتجدد كل يوم حوالي 10 الصبح بتوقيت مصر)', w: false };
 }
 // صفحات التقرير صور JPEG (عشان التقارير المتصوّرة سكانر والعربي اللي نصه بيبوظ في الـ PDF)
 async function qtSoilPages(files, onProg) {
   const out = [], MAXP = 60;
-  const push = (cv, n) => { const url = cv.toDataURL('image/jpeg', 0.72); out.push({ n, url, img: url.split(',')[1], w: cv.width, h: cv.height }); };
+  const push = (cv, n) => { const url = cv.toDataURL('image/jpeg', 0.62); out.push({ n, url, img: url.split(',')[1], w: cv.width, h: cv.height }); };
   const fit = (w, h) => Math.min(1, 1560 / Math.max(w, h));
   for (const f of files) {
     if (out.length >= MAXP) break;
@@ -4389,7 +4387,8 @@ async function qtSoilPages(files, onProg) {
   }
   return out;
 }
-const qtSoilEst = (pages) => pages.reduce((t, p) => t + (p.w * p.h / 750) * 2e-6, 0) + Math.ceil(pages.length / 14) * 0.02;
+// أجزاء ≤ 3.6 ميجا (حد السيرفر 4.5) — كل جزء = طلب واحد
+function qtSoilChunks(P) { const ch = []; let cur = [], sz = 0; P.forEach((pg) => { const n = pg.img.length; if (cur.length && sz + n > 3.6e6) { ch.push(cur); cur = []; sz = 0; } cur.push(pg); sz += n; }); if (cur.length) ch.push(cur); return ch; }
 // دمج نتايج أجزاء التقرير (التقارير الكبيرة بتتبعت على أجزاء)
 function qtSoilMerge(parts) {
   const R = { found: false, project: '', consultant: '', report_date: '', recommendations: [], other_notes: [], uncertain: [] };
@@ -4417,8 +4416,9 @@ async function qtSoil(back) {
   const c = pjEl('div', 'qcard qsoil'); c.appendChild(pjEl('h3', '', '🧪 قراءة تقرير الإحلال (تقرير التربة)'));
   c.appendChild(pjEl('div', 'qhint', 'ارفع تقرير الاستشاري (PDF أو صور، عربي أو إنجليزي، حتى لو متصوّر سكانر). هقرا التقرير كله وأطلّعلك نوع تربة الإحلال اللي الاستشاري موصي بيها، وسمكها، وعمق الحفر، ومن ستيشن كام لكام — وكل معلومة جنبها الجملة من التقرير ورقم الصفحة. انت تراجع وتعدّل وبعدين تعتمد.'));
   const cred = pjEl('div', 'qcred'); c.appendChild(cred);
-  const showCred = (cc) => { const x = qtCredMsg(cc); cred.textContent = x.t; cred.classList.toggle('w', x.w); cred.hidden = !x.t; };
-  cred.textContent = '…'; qtCredits(true).then(showCred);
+  let READY = null;
+  const showUse = async () => { const n = await qtAIUsed(); const x = qtUseMsg(n, READY); cred.textContent = x.t; cred.classList.toggle('w', x.w); cred.hidden = !x.t; return n; };
+  cred.textContent = '…'; qtAI().then((j) => { READY = j._status === 200 ? !!j.ready : null; showUse(); });
   const row = pjEl('div', 'qrow');
   const l3 = pjEl('label', 'qf'); l3.appendChild(pjEl('span', '', 'ملف التقرير')); const fi = pjEl('input'); fi.type = 'file'; fi.accept = '.pdf,image/*'; fi.multiple = true; l3.appendChild(fi);
   row.append(l3); c.appendChild(row);
@@ -4445,36 +4445,31 @@ async function qtSoil(back) {
     if (!PAGES.length) { st.textContent = '⚠️ الملف فاضي'; return; }
     PAGES.forEach((pg) => { const d = pjEl('div', 'qsvp'); d.dataset.n = pg.n; const im = new Image(); im.src = pg.url; im.alt = 'صفحة ' + pg.n; d.append(im, pjEl('span', 'qsvn', 'صفحة ' + pg.n)); pgs.appendChild(d); });
     vw.hidden = false;
-    const est = qtSoilEst(PAGES);
-    st.textContent = PAGES.length + ' صفحة — القراءة هتاخد حوالي $' + est.toFixed(2) + ' من الرصيد' + (PAGES.length >= 60 ? ' (أول 60 صفحة بس)' : '');
+    const nreq = qtSoilChunks(PAGES).length;
+    st.textContent = PAGES.length + ' صفحة' + (PAGES.length >= 60 ? ' (أول 60 صفحة بس)' : '') + ' — القراءة هتاخد ' + (nreq === 1 ? 'قراءة واحدة' : nreq + ' قراءات') + ' من حد اليوم';
     go.hidden = false;
   };
   go.onclick = async () => {
     if (!PAGES.length) return;
-    const cc = await qtCredits(true); showCred(cc);
-    const est = qtSoilEst(PAGES);
-    if (cc.error && /credit card/i.test(cc.error)) { st.textContent = 'الرصيد المجاني مش متفعّل — ضيف كارت في Vercel الأول'; return; }
-    if (cc.balance != null && cc.balance < est) { if (!confirm('الرصيد الباقي $' + cc.balance.toFixed(2) + ' وممكن ميكفيش التقرير ده (حوالي $' + est.toFixed(2) + ').\nتكمّل؟')) return; }
-    else if (cc.balance != null && cc.balance < 1) { if (!confirm('⚠️ الرصيد قرب يخلص: فاضل $' + cc.balance.toFixed(2) + '.\nالقراءة دي هتاخد حوالي $' + est.toFixed(2) + '. تكمّل؟')) return; }
+    const used = await showUse(), chunks = qtSoilChunks(PAGES);
+    if (used != null && used + chunks.length > QT_AI_DAY && !confirm('⚠️ فاضل ' + Math.max(0, QT_AI_DAY - used) + ' قراءة بس النهارده بالموديل الأدق، والتقرير ده محتاج ' + chunks.length + '.\nاللي يزيد هيتقرا بموديل أقل شوية في الدقة. تكمّل؟')) return;
     go.disabled = true; res.textContent = '';
-    // أجزاء ≤ 3.5 ميجا (حد السيرفر 4.5)
-    const chunks = []; let cur = [], sz = 0;
-    PAGES.forEach((pg) => { const s = pg.img.length; if (cur.length && sz + s > 3.5e6) { chunks.push(cur); cur = []; sz = 0; } cur.push(pg); sz += s; }); if (cur.length) chunks.push(cur);
-    const parts = []; let cost = 0, model = '', last = null;
+    const parts = [], models = new Set(); let lim = false;
     for (let i = 0; i < chunks.length; i++) {
       const ch = chunks[i];
       st.innerHTML = '<span class="spin"></span> بيقرا التقرير' + (chunks.length > 1 ? ' — صفحات ' + ch[0].n + '–' + ch[ch.length - 1].n : '') + '… (ممكن ياخد دقيقة)';
       const j = await qtAI({ name: FILES.map((f) => f.name).join(' + '), pages: ch.map((pg) => ({ n: pg.n, img: pg.img })) });
       if (j._status !== 200) {
         go.disabled = false;
-        st.textContent = j.error === 'no-credit' ? '⛔ الرصيد خلص — بيتجدد كل 30 يوم' : /credit card/i.test(j.error || '') ? 'الرصيد المجاني مش متفعّل — ضيف كارت في Vercel الأول' : j._status === 413 ? 'التقرير تقيل على السيرفر — جرّب ملف أصغر' : '⚠️ تعذّرت القراءة' + (j.error ? ' (' + String(j.error).slice(0, 100) + ')' : '') + ' — جرّب تاني';
-        if (j.credits) showCred(j.credits); return;
+        st.textContent = j.error === 'daily-limit' ? '⛔ الحد المجاني خلص النهارده — بيتجدد حوالي 10 الصبح بتوقيت مصر' : j.error === 'no-key' ? '⚠️ مفتاح Gemini لسه مش متركّب على السيرفر' : j._status === 413 ? 'التقرير تقيل على السيرفر — جرّب ملف أصغر' : '⚠️ تعذّرت القراءة' + (j.error ? ' (' + String(j.error).slice(0, 100) + ')' : '') + ' — جرّب تاني';
+        showUse(); return;
       }
-      parts.push(j.result); cost += +j.cost || 0; model = j.model; last = j.credits;
+      await qtAILog(j.model, ch.length, true);
+      parts.push(j.result); models.add(j.model); if (j.limited && j.limited.length) lim = true;
     }
-    go.disabled = false; if (last) { QT_CRED = { ...last, at: Date.now() }; showCred(last); }
-    OUT = qtSoilMerge(parts); META = { cost: +cost.toFixed(4), model };
-    st.textContent = 'القراءة دي كلفت $' + cost.toFixed(3) + (last && last.balance != null ? ' — الباقي $' + last.balance.toFixed(2) : '');
+    go.disabled = false; showUse();
+    OUT = qtSoilMerge(parts); META = { model: [...models].join(' + ') };
+    st.textContent = '✓ اتقرا (مجاناً)' + (lim ? ' — ⚠️ الموديل الأدق كان خلص النهارده فاتقرا بـ ' + META.model + '، راجع الأرقام كويس' : '');
     draw();
   };
   function draw() {

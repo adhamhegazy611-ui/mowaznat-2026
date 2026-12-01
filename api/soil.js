@@ -1,28 +1,17 @@
-// /api/soil — قراءة تقرير التربة (توصيات الإحلال) بالذكاء الاصطناعي عن طريق Vercel AI Gateway
-// GET  ?credits=1           → رصيد الشهر (الرصيد المجاني $5 كل 30 يوم)
-// POST { pages:[{n, img}] } → توصيات الإحلال من الصفحات (صور JPEG base64) + تكلفة القراءة
+// /api/soil — قراءة تقرير التربة (توصيات الإحلال) بالذكاء الاصطناعي — Google Gemini (الرصيد المجاني، من غير كارت)
+// GET               → هل المفتاح متركّب
+// POST { pages:[{n, img}] } → توصيات الإحلال من الصفحات (صور JPEG base64)
 const URL_ = 'https://qadrtqtydtgzachfzpqw.supabase.co';
 const ANON = 'sb_publishable_YWBHuhE3Eb3Qs9VkOP1jEA_335B_9SB';
-const GW = 'https://ai-gateway.vercel.sh/v1';
-// الأدق الأول؛ لو مش متاح في الرصيد المجاني بنرجع للأرخص
-const MODELS = (process.env.SOIL_MODELS || 'anthropic/claude-sonnet-5.5,anthropic/claude-haiku-5.5').split(',');
-const PRICE = { 'anthropic/claude-sonnet-5.5': [2, 10], 'anthropic/claude-haiku-5.5': [0.1, 0.5] }; // $ لكل مليون توكن (دخول، خروج)
-
-const gwKey = (req) => process.env.AI_GATEWAY_API_KEY || req.headers['x-vercel-oidc-token'] || process.env.VERCEL_OIDC_TOKEN || '';
+const GM = 'https://generativelanguage.googleapis.com/v1beta/models/';
+// الأدق الأول؛ لو حد اليوم بتاعه خلص (429) بنكمّل على اللي بعده
+const MODELS = (process.env.SOIL_MODELS || 'gemini-3.8-flash,gemini-3.6-flash,gemini-2.5-flash').split(',');
 
 async function isUser(token) {
   try {
     const r = await fetch(URL_ + '/rest/v1/rpc/is_qt_user', { method: 'POST', headers: { apikey: ANON, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}' });
     return r.ok && (await r.json()) === true;
   } catch (e) { return false; }
-}
-async function credits(key) {
-  try {
-    const r = await fetch(GW + '/credits', { headers: { Authorization: 'Bearer ' + key } });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) return { error: msg(j) || 'HTTP ' + r.status, status: r.status };
-    return { balance: +j.balance, used: +j.total_used };
-  } catch (e) { return { error: String(e.message || e) }; }
 }
 const msg = (j) => (j && j.error && (j.error.message || (typeof j.error === 'string' ? j.error : ''))) || '';
 
@@ -48,33 +37,31 @@ function parseJSON(t) {
 }
 
 async function ask(key, model, pages, name) {
-  const content = [{ type: 'text', text: 'تقرير: ' + String(name || '').slice(0, 120) + ' — عدد الصفحات المرفقة ' + pages.length }];
+  const parts = [{ text: 'تقرير: ' + String(name || '').slice(0, 120) + ' — عدد الصفحات المرفقة ' + pages.length }];
   pages.forEach((p) => {
-    content.push({ type: 'text', text: '— صفحة ' + p.n + ' —' });
-    if (p.img) content.push({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + p.img } });
-    if (p.text) content.push({ type: 'text', text: String(p.text).slice(0, 20000) });
+    parts.push({ text: '— صفحة ' + p.n + ' —' });
+    if (p.img) parts.push({ inline_data: { mime_type: 'image/jpeg', data: p.img } });
+    if (p.text) parts.push({ text: String(p.text).slice(0, 20000) });
   });
-  const r = await fetch(GW + '/chat/completions', {
+  const r = await fetch(GM + model + ':generateContent', {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, temperature: 0, max_tokens: 4000, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content }] }),
+    headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 8000 } }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(msg(j) || 'HTTP ' + r.status); e.status = r.status; throw e; }
-  const u = j.usage || {}, pr = PRICE[model] || [0, 0];
-  const cost = ((u.prompt_tokens || 0) * pr[0] + (u.completion_tokens || 0) * pr[1]) / 1e6;
-  const txt = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-  return { result: parseJSON(Array.isArray(txt) ? txt.map((x) => x.text || '').join('') : txt), usage: { in: u.prompt_tokens || 0, out: u.completion_tokens || 0 }, cost: +cost.toFixed(4), model };
+  const c = j.candidates && j.candidates[0], u = j.usageMetadata || {};
+  const txt = ((c && c.content && c.content.parts) || []).filter((x) => !x.thought).map((x) => x.text || '').join('');
+  return { result: parseJSON(txt), usage: { in: u.promptTokenCount || 0, out: u.candidatesTokenCount || 0 }, model };
 }
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!token || !(await isUser(token))) return res.status(401).json({ error: 'unauthorized' });
-  const key = gwKey(req);
-  if (!key) return res.status(500).json({ error: 'no-gateway-key' });
-
-  if (req.method === 'GET') return res.status(200).json(await credits(key));
+  const key = process.env.GEMINI_API_KEY || '';
+  if (req.method === 'GET') return res.status(200).json({ ready: !!key, models: MODELS });
+  if (!key) return res.status(500).json({ error: 'no-key' });
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
 
   let body = req.body; if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
@@ -82,21 +69,19 @@ module.exports = async (req, res) => {
     .map((p) => ({ n: +p.n || 0, img: typeof p.img === 'string' && /^[A-Za-z0-9+/=]+$/.test(p.img) ? p.img : null, text: typeof p.text === 'string' ? p.text : null }));
   if (!pages.length) return res.status(400).json({ error: 'no pages' });
 
-  // قبل القراءة: لو الرصيد خلص منكملش
-  const c0 = await credits(key);
-  if (c0.balance != null && c0.balance <= 0.005) return res.status(402).json({ error: 'no-credit', credits: c0 });
-
-  let last = null;
+  let last = null, limited = [];
   for (const model of MODELS) {
     try {
       const out = await ask(key, model, pages, body.name);
       if (!out.result) { last = new Error('bad-json'); continue; }
-      out.credits = await credits(key);
+      out.limited = limited; // موديلات حد اليوم بتاعها خلص
       return res.status(200).json(out);
     } catch (e) {
       last = e;
-      if (e.status === 401 || e.status === 402 || /credit card/i.test(e.message)) break; // مفتاح/رصيد: موديل تاني مش هيفرق
+      if (e.status === 429) { limited.push(model); continue; }
+      if (e.status === 400 || e.status === 401 || e.status === 403) { if (/api key|permission|API_KEY/i.test(e.message)) break; }
     }
   }
-  return res.status(502).json({ error: String((last && last.message) || last), credits: c0 });
+  const all = limited.length === MODELS.length;
+  return res.status(all ? 429 : 502).json({ error: all ? 'daily-limit' : String((last && last.message) || last), limited });
 };
