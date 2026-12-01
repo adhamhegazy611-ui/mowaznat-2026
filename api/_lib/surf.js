@@ -313,7 +313,6 @@ function aeaVolume(A, B, L) {
   return { fill, cut, used };
 }
 
-// مجموعات للحصر: كل سطح فرق = مجموعة «surface» فيها الردم والحفر + شبكة ألوان للعرض
 // منسوب سطح عند نقط معيّنة بس (من غير فهرس للسطح كله — أخف في اللوح الكبيرة)
 function zAtPoints(tin, pts, c = 10) {
   const out = new Array(pts.length).fill(null), M = new Map(), key = (i, j) => i * 1e7 + j;
@@ -355,6 +354,8 @@ function volumeLinks(ss) {
 function surfaceGroups(src, origin) {
   const ss = surfaces(src), out = [], vols = ss.filter((s) => s.volume && s.exact), other = ss.length - vols.length; // سطح الفرق التقريبي (ماتقراش بالمثلثات الأصلية) مابيظهرش خالص
   const R = (q) => Math.round(q * 100) / 100;
+  let links = []; try { links = volumeLinks(ss); } catch (e) { links = []; }
+  const NG = new Set(links.flatMap((l) => l.bases.map((b) => b.handle))), lnk = (v) => links.find((l) => l.vol === v);
   let O = origin && isFinite(origin[0]) ? origin : null;
   // شبكة ألوان للعرض من المثلثات
   const grid = (P, t, d) => {
@@ -373,8 +374,8 @@ function surfaceGroups(src, origin) {
     return { ext: [R(x0 - ox), R(y0 - oy), R(x1 - ox), R(y1 - oy)], geom: [{ t: 'g', x0: R(x0 - ox), y0: R(y0 - oy), cs: +cs.toFixed(3), nx, ny, z }] };
   };
   vols.forEach((s, idx) => {
-    const g = grid(s._v.P, s._v.tris);
-    out.push({
+    const g = grid(s._v.P, s._v.tris), L = lnk(s);
+    out.push({ ...(L ? { baseName: L.base.name || null, compName: L.comp.name || null, link: L.bases.map((b) => b.name || 'سطح').join(' أو ') + ' ← ' + (L.comp.name || 'سطح') } : {}),
       key: 'S|' + s.handle, kind: 'surface', layer: s.name ? 'سطح الفرق «' + s.name + '»' : vols.length > 1 ? 'سطح الفرق ' + (idx + 1) : 'سطح الفرق', name: s.name || null, handle: s.handle, color: 0, hex: '#f5b301', exact: !!s.exact,
       n: s.points, tris: s._v.tris.length / 3, area: +s.area.toFixed(3), fill: +s.fill.toFixed(3), cut: +s.cut.toFixed(3), length: 0, paint: 0,
       zmin: +s.zmin.toFixed(3), zmax: +s.zmax.toFixed(3), maxEdge: s.exact ? 0 : 30, items: [], ext: g.ext, geom: g.geom,
@@ -384,10 +385,12 @@ function surfaceGroups(src, origin) {
   const tins = ss.filter((s) => !s.volume && s.exact && s.tin && s.tin.T.length).sort((a, b) => b.area - a.area);
   const pairs = [];
   for (let i = 0; i < tins.length; i++) for (let j = i + 1; j < tins.length; j++) {
-    const A = tins[i], B = tins[j]; if (pairs.length >= 15) continue; // كل سطحين متداخلين (أرض طبيعية/حد طبقة/تصميم/قبل وبعد) if (A.zmax < B.zmin - 50 || B.zmax < A.zmin - 50) continue;
+    let A = tins[i], B = tins[j]; if (pairs.length >= 15) continue;
+    // الأرض الطبيعية معروفة من سطوح الفرق اللي في اللوحة (الـ Base بتاعها) — مش لازم تكون أكبر سطح
+    if (NG.has(B.handle) && !NG.has(A.handle)) [A, B] = [B, A]; // كل سطحين متداخلين (أرض طبيعية/حد طبقة/تصميم/قبل وبعد) if (A.zmax < B.zmin - 50 || B.zmax < A.zmin - 50) continue;
     let r; try { r = s2s(A.tin, B.tin); } catch (e) { continue; }
     if (r.area < 0.02 * B.area || r.area < 50 || r.fill + r.cut < 1) continue;
-    pairs.push({ A, B, r, ia: i + 1, ib: j + 1 });
+    pairs.push({ A, B, r, ia: tins.indexOf(A) + 1, ib: tins.indexOf(B) + 1 });
   }
   const lab = (s, n) => (s.name ? '«' + s.name + '»' : 'سطح ' + n) + ' (منسوب ' + s.zmin.toFixed(1) + '–' + s.zmax.toFixed(1) + '، ' + Math.round(s.area).toLocaleString('en') + ' م²)';
   // لو اللوحة فيها خطوط مقاطع: الكمية بطريقة المقاطع زي جدول Civil (والحجم المضبوط بين السطحين بيفضل للمقارنة)
@@ -395,8 +398,8 @@ function surfaceGroups(src, origin) {
   if (SL.length >= 2) pairs.forEach((pp) => { try { const v = aeaVolume(pp.A.tin, pp.B.tin, SL); if (v.used >= 2) pp.r = { ...pp.r, tinFill: pp.r.fill, tinCut: pp.r.cut, fill: v.fill, cut: v.cut, aea: v.used }; } catch (e) { /* */ } });
   pairs.forEach(({ A, B, r, ia, ib }) => {
     const BT = B.tin, t = flat3(BT.T);
-    const g = grid(BT.V, t);
-    out.push({
+    const g = grid(BT.V, t), L = links.find((l) => l.bases.includes(A) && l.comp === B);
+    out.push({ ...(L ? { volName: L.vol.name || null, volExact: !!L.vol.exact } : {}), ...(NG.has(A.handle) ? { ngl: true } : {}),
       key: 'SS|' + A.handle + '|' + B.handle, kind: 'surface', src: 's2s', layer: A.name && B.name ? '«' + A.name + '» ← «' + B.name + '»' : 'سطح ' + ia + ' ← سطح ' + ib, baseName: A.name || null, compName: B.name || null, baseArea: +A.area.toFixed(3), compArea: +B.area.toFixed(3), base: lab(A, ia), comp: lab(B, ib), handle: B.handle, color: 0, hex: '#22c55e', exact: true,
       n: B.points, tris: BT.T.length, area: +r.area.toFixed(3), fill: +r.fill.toFixed(3), cut: +r.cut.toFixed(3), fillA: +(r.fillA || 0).toFixed(3), cutA: +(r.cutA || 0).toFixed(3), length: 0, paint: 0, ...(r.aea ? { aea: r.aea, tinFill: +r.tinFill.toFixed(3), tinCut: +r.tinCut.toFixed(3) } : {}),
       zmin: +B.zmin.toFixed(3), zmax: +B.zmax.toFixed(3), items: [], ext: g.ext, geom: g.geom,
@@ -405,7 +408,7 @@ function surfaceGroups(src, origin) {
   // كل سطح لوحده بمسطحه (زي سطح «مسطح التطهير») — بيانات بس، مش بيدخل في حفر/ردم
   tins.forEach((S0, i) => {
     const g = grid(S0.tin.V, flat3(S0.tin.T));
-    out.push({ key: 'ST|' + S0.handle, kind: 'surface', src: 'tin', layer: S0.name ? 'سطح «' + S0.name + '»' : 'سطح ' + (i + 1), name: S0.name || null, handle: S0.handle,
+    out.push({ ...(NG.has(S0.handle) ? { ngl: true } : {}), key: 'ST|' + S0.handle, kind: 'surface', src: 'tin', layer: S0.name ? 'سطح «' + S0.name + '»' : 'سطح ' + (i + 1), name: S0.name || null, handle: S0.handle,
       n: S0.points, tris: S0.tin.T.length, area: +S0.area.toFixed(3), fill: 0, cut: 0, length: 0, paint: 0, zmin: +S0.zmin.toFixed(3), zmax: +S0.zmax.toFixed(3), items: [], ext: g.ext, geom: g.geom });
   });
   return { groups: out, other, tins: tins.length };

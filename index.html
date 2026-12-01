@@ -3633,10 +3633,14 @@ const QT_EW = /حفر|ردم|ترابي|تراب|مخلف|احلال|إحلال|
 const qtEwMode = (item) => (/ردم/.test(item) ? 'fill' : 'cut');
 // الكلمة اللي في اسم سطح الفرق (Volume Surface) لكل بند
 const qtVolKw = (item) => (/صخر/.test(item) ? 'ROCK' : /متماسك|عادي|عاديه|عادية/.test(item) ? 'SOIL' : /احلال|إحلال/.test(item) ? 'REP' : /ردم/.test(item) ? 'FILL' : /حفر|قطع|ترابي|تراب/.test(item) ? 'CUT' : null);
-const qtVolName = (g) => String(g.name || (/«(.+)»/.exec(g.layer || '') || [])[1] || '').toUpperCase();
+const qtVolName = (g) => String(g.volName || g.name || (/«(.+)»/.exec(g.layer || '') || [])[1] || '').toUpperCase();
 function qtVolNamed(groups, kw) {
   const re = new RegExp('(^|[^A-Z])' + kw + '(?![A-Z])');
-  return groups.filter((g) => g.kind === 'surface' && !g.src && g.exact !== false && re.test(qtVolName(g)) && g[kw === 'FILL' ? 'fill' : 'cut'] > 0.5);
+  const m = kw === 'FILL' ? 'fill' : 'cut', V = groups.filter((g) => g.kind === 'surface' && !g.src && g.exact !== false && re.test(qtVolName(g)) && g[m] > 0.5);
+  // سطح الفرق اللي ماتقريش بالمثلثات: بنحسبه من نفس السطحين اللي هو معمول بينهم (عرفناهم من مناسيبه)
+  const seen = new Set(V.map((g) => g.name));
+  groups.forEach((g) => { if (g.src === 's2s' && g.volName && !seen.has(g.volName) && re.test(qtVolName(g)) && g[m] > 0.5) { seen.add(g.volName); V.push(g); } });
+  return V;
 }
 // بند الأساس وحدته م³: مساحة الهاتش × سمك الطبقة. السمك من اسم البند لو مكتوب (زي «أساس 25 سم» أو «سمك 0.30 م»)
 const QT_BASE = /أساس|اساس|إساس|سن\s*6|base\s*course/i;
@@ -3842,7 +3846,8 @@ function qtAuto0(item, groups, mem) {
   // لو اللوحة فيها Sample Lines الرقم بطريقة المقاطع زي جدول Civil
   if (/خرسان/.test(item) && /ميول|ميل/.test(item)) {
     const big = groups.filter((g) => g.src === 'tin').sort((a, b) => b.area - a.area)[0], bn = big && big.name;
-    const c = groups.filter((g) => g.src === 's2s' && g.cut + g.fill > 0.5 && !(bn && (g.baseName === bn || g.compName === bn)) && !/NGL|EG\b|EXIST|طبيع/i.test((g.baseName || '') + ' ' + (g.compName || '')));
+    const NG = new Set(groups.filter((g) => g.src === 'tin' && g.ngl).map((g) => g.name)); if (bn) NG.add(bn); // الأرض الطبيعية = أساس سطوح الفرق (أو أكبر سطح)
+    const c = groups.filter((g) => g.src === 's2s' && g.cut + g.fill > 0.5 && !NG.has(g.baseName) && !NG.has(g.compName) && !/NGL|EG\b|EXIST|طبيع/i.test((g.baseName || '') + ' ' + (g.compName || '')));
     const b = c.sort((x, y) => (y.cut + y.fill) - (x.cut + x.fill))[0];
     if (b) return { mode: b.cut >= b.fill ? 'cut' : 'fill', sel: [qtKey(b)] };
   }
@@ -4661,7 +4666,10 @@ function qtSatBox(x, d) {
   const jid = ((x.sel || []).find((k) => /^D\|/.test(k)) || '').slice(2);
   const sel = new Set(x.sel || []), G = d.groups || [];
   const pairs = G.filter((g) => g.src === 's2s' && sel.has(qtKey(g)));
-  const grounds = [...new Set(pairs.map((g) => g.baseName).filter(Boolean))];
+  let grounds = [...new Set(pairs.map((g) => g.baseName).filter(Boolean))];
+  // سطح فرق Civil: الأرض الطبيعية = الأساس اللي هو معمول عليه (عرفناه من مناسيبه)، وإلا أي سطح اتعرف إنه أرض
+  if (!grounds.length) grounds = [...new Set(G.filter((g) => g.kind === 'surface' && !g.src && sel.has(qtKey(g)) && g.baseName).map((g) => g.baseName))];
+  if (!grounds.length) grounds = [...new Set(G.filter((g) => g.src === 'tin' && g.ngl && g.name).map((g) => g.name))];
   const fmtD = (t) => String(t || '').slice(0, 10);
   const render = (dem, start) => {
     out.textContent = '';
@@ -4839,7 +4847,7 @@ function qtGroupDetail(g, mode, th) {
   const ul = pjEl('ul');
   const li = (t, c) => { const e = pjEl('li', c || ''); e.textContent = t; ul.appendChild(e); };
   if (g.kind === 'surface') {   // الطريقة والكمية بس
-    const how = g.src === 'table' ? 'من جدول Cut/Fill Summary في اللوحة' + (g.total ? ' (سطر Totals)' : '') : g.src === 's2s' ? (g.baseName && g.compName ? 'قارنت سطح «' + g.compName + '» بسطح «' + g.baseName + '» (Surface to Surface) — الحفر = الحتت اللي «' + g.baseName + '» فيها أعلى من «' + g.compName + '»، والردم العكس' : 'Surface to Surface (' + g.layer + ')') : 'من سطح الفرق (Volume Surface)' + (g.name ? ' «' + g.name + '»' : '') + ' في اللوحة';
+    const how = g.src === 'table' ? 'من جدول Cut/Fill Summary في اللوحة' + (g.total ? ' (سطر Totals)' : '') : g.src === 's2s' ? (g.baseName && g.compName ? 'قارنت سطح «' + g.compName + '» بسطح «' + g.baseName + '» (Surface to Surface) — الحفر = الحتت اللي «' + g.baseName + '» فيها أعلى من «' + g.compName + '»، والردم العكس' : 'Surface to Surface (' + g.layer + ')') + (g.volName ? ' — ده نفس سطح الفرق «' + g.volName + '» اللي في اللوحة' : '') : 'من سطح الفرق (Volume Surface)' + (g.name ? ' «' + g.name + '»' : '') + ' في اللوحة' + (g.link ? ' — المصمم عامله بين الأساس (الأرض) «' + g.link.split(' ← ')[0] + '» والمقارنة (التصميم) «' + g.compName + '»' : '');
     if (g.rep) {
       const r = g.rep;
       li('قارنت سطح «' + r.dsgn + '» بسطح «' + r.base + '»: حفر ' + qtN(r.cutD) + ' م³، ردم ' + qtN(r.fillD) + ' م³');
@@ -5364,7 +5372,13 @@ function qtVerify(item, a, q, R) {
   if (mode === 'cut' || mode === 'fill') {
     G.filter((g) => g.src === 'table' && !sel.has(qtKey(g))).forEach((g) => refs.push({ v: g[mode], src: 'جدول Civil «' + String(g.layer).replace(/\s*\(جدول Civil\)$/, '') + '»', strong: true }));
     if (G.some((g) => g.src === 'table' && sel.has(qtKey(g)))) G.filter((g) => g.src === 's2s').forEach((g) => refs.push({ v: g[mode], src: 'حسابي بين السطحين ' + g.layer, tol: 0.06, strong: true }));
+    // سطح الفرق والمقارنة بين نفس السطحين لازم يدّوا نفس الرقم تقريباً (Civil بيعيد تقسيم المثلثات فبيفرق لحد ~1.5% في الطبقات الرفيعة)
+    const sv = G.filter((g) => sel.has(qtKey(g)));
     G.filter((g) => g.kind === 'surface' && !g.src && !sel.has(qtKey(g))).forEach((g) => refs.push({ v: g[mode], src: 'سطح الفرق في Civil ' + g.layer, strong: false }));
+    // لو كل المختار سطوح فرق: نفس الكمية محسوبة من السطحين اللي كل سطح معمول بينهم (والعكس) — لو بنجمع أكتر من واحد بنقارن بالمجموع
+    const pairOf = (v) => G.find((g) => g.src === 's2s' && g.volName && g.volName === v.name), volOf = (p) => G.find((g) => g.kind === 'surface' && !g.src && g.name === p.volName);
+    if (sv.length && sv.every((g) => g.kind === 'surface' && !g.src)) { const ps = sv.map(pairOf); if (ps.every(Boolean)) refs.push({ v: ps.reduce((t, g) => t + g[mode], 0), src: 'حسابي بين السطحين اللي سطح الفرق معمول بينهم: ' + sv.map((g) => '«' + g.name + '» = ' + pairOf(g).layer).join(' + '), tol: 0.02, strong: true }); }
+    if (sv.length && sv.every((g) => g.src === 's2s' && g.volName)) { const vs = sv.map(volOf); if (vs.every(Boolean)) refs.push({ v: vs.reduce((t, g) => t + g[mode], 0), src: 'سطح الفرق في Civil ' + vs.map((g) => '«' + g.name + '»').join(' + '), tol: 0.02, strong: true }); }
     G.filter((g) => g.aea && sel.has(qtKey(g))).forEach((g) => refs.push({ v: mode === 'fill' ? g.tinFill : g.tinCut, src: 'الحجم بين السطحين مباشرة', tol: 0.06, strong: false }));
   }
   // أبعاد الطرق (الطول × العرض) من بيانات المشروع: الأسفلت/MC/RC = الطول × العرض، والسن سمك 40سم = الطول × (العرض + 1م)
