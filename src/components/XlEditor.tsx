@@ -56,7 +56,7 @@ export function geometryClean(wb: Workbook, si: number, z: number): Geo {
     usedC.add(c); const L = byRow.get(r); const it = { c, v: cell.v, f: cell.f != null }; if (L) L.push(it); else byRow.set(r, [it])
   }
   const rowsAll = [...byRow.keys()].sort((a, b) => a - b), cols = [...usedC].sort((a, b) => a - b)
-  const stat = (r: number) => { const L = byRow.get(r) ?? []; let n = 0, t = 0, tot = false; for (const x of L) { if (typeof x.v === 'number') { if (x.v !== 0) n++ } else if (typeof x.v === 'string' && x.v.trim()) { t++; if (TOTAL.test(x.v)) tot = true } } return { n, t, tot } }
+  const stat = (r: number) => { const L = byRow.get(r) ?? []; let n = 0, t = 0, tot = false, grand = false; for (const x of L) { if (typeof x.v === 'number') { if (x.v !== 0) n++ } else if (typeof x.v === 'string' && x.v.trim()) { t++; if (TOTAL.test(x.v)) tot = true; if (/الكل[يى]|(الا|الإ)جمال[يى] العام/.test(x.v)) grand = true } } return { n, t, tot, grand } }
   // الهيدر: أول صف فيه 3 نصوص أو أكتر وبعده أرقام
   let h = -1
   for (let i = 0; i < Math.min(rowsAll.length, 40) && h < 0; i++) {
@@ -65,16 +65,22 @@ export function geometryClean(wb: Workbook, si: number, z: number): Geo {
   }
   let hEnd = h
   while (h >= 0 && hEnd + 1 < rowsAll.length && hEnd - h < 2) { const st = stat(rowsAll[hEnd + 1]); if (st.n === 0 && st.t >= 2) hEnd++; else break }
-  const kind: string[] = rowsAll.map((r, i) => {
+  const kind0: string[] = rowsAll.map((r, i) => {
     const st = stat(r)
     if (h >= 0 && i < h) return 'title'
     if (h >= 0 && i <= hEnd) return 'head'
+    if (st.tot && st.grand && st.n > 0) return 'grand'
     if (st.tot && st.n > 0) return 'tot'
     if (st.n === 0 && st.t >= 3) return 'head' // هيدر جدول تاني في نفس الشيت
     if (st.n === 0 && st.t <= 2) return h < 0 && i < 5 ? 'title' : 'sec'
     return 'data'
   })
-  const H: Record<string, number> = { title: 34, head: 58, sec: 42, data: 50, tot: 52 }
+  // صفوف العنوان اللي مفيهاش كلام (أرقام مساعدة بس) مش بتظهر
+  const keep = rowsAll.map((r, i) => !(kind0[i] === 'title' && stat(r).t === 0))
+  const rowsK = rowsAll.filter((_, i) => keep[i]), kind = kind0.filter((_, i) => keep[i])
+  rowsAll.length = 0; rowsAll.push(...rowsK)
+  if (h >= 0) { const gone = keep.slice(0, h).filter((k) => !k).length; h -= gone; hEnd -= gone }
+  const H: Record<string, number> = { title: 34, head: 58, sec: 42, data: 50, tot: 52, grand: 60 }
   const rows: number[] = [], rowH: number[] = [], rowTop: number[] = [], rIdx = new Map<number, number>()
   let y = 0
   rowsAll.forEach((r, i) => { const hh = Math.round((i === 0 && kind[i] === 'title' ? 50 : H[kind[i]]) * z); rIdx.set(r, i); rows.push(r); rowH.push(hh); rowTop.push(y); y += hh })
@@ -516,6 +522,10 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
           const kd = geo.kind[i]
           const st: CSSProperties = { fontSize: 15 * z + 'px' }
           let txt = cell && v != null ? shown(wb, cell).t : ''
+          // الأرقام اللي من غير تنسيق في الإكسيل: نحط فاصلة الآلاف ورقمين عشرية بالكتير عشان تتقري
+          if (typeof v === 'number' && /^general$/i.test(wb.xfs[cell!.s]?.fmt ?? 'General')) txt = v.toLocaleString('en-US', { maximumFractionDigits: 2 })
+          // فاصلة الآلاف للأرقام الكبيرة (ماعدا السنين)
+          else if (typeof v === 'number' && /^-?\d{4,}(\.\d+)?$/.test(txt) && !(Number.isInteger(v) && v >= 1900 && v <= 2100)) txt = txt.replace(/^(-?)(\d+)/, (_m, sg: string, d: string) => sg + d.replace(/\B(?=(\d{3})+(?!\d))/g, ','))
           const cls: string[] = ['k']
           if (typeof v === 'number') {
             cls.push('n'); st.direction = 'ltr'
