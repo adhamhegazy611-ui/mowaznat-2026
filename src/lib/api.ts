@@ -69,6 +69,8 @@ export interface Api {
   uploadSheet(projectId: number, file: File): Promise<string>
   sheetUrl(path: string, name: string, download?: boolean): Promise<string>
   removeSheet(path: string): Promise<void>
+  /** حفظ الشيت بعد التعديل في نفس المكان (والنسخة القديمة بتتحفظ احتياطي) */
+  saveSheetFile(path: string, data: Uint8Array): Promise<void>
 }
 
 export interface SyncEntry { at: string; ok: boolean; summary: string }
@@ -233,6 +235,15 @@ function supabaseApi(sb: SupabaseClient): Api {
     },
     async removeSheet(path) {
       await sb.storage.from('mz').remove([path])
+    },
+    async saveSheetFile(path, data) {
+      const dir = path.split('/')[0], base = path.split('/').pop() || 'sheet.xlsx'
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+      // نسخة احتياطية من القديم قبل ما نكتب عليه
+      await sb.storage.from('mz').copy(path, dir + '/bak/' + stamp + '-' + base).catch(() => null)
+      const type = /\.xlsm$/i.test(path) ? 'application/vnd.ms-excel.sheet.macroEnabled.12' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      const { error } = await sb.storage.from('mz').upload(path, new Blob([data], { type }), { upsert: true, contentType: type, cacheControl: '0' })
+      if (error) throw new Error(/row-level|policy|unauthorized/i.test(error.message) ? 'مش مسموحلك تعدّل الشيت ده' : error.message)
     },
   }
 }
@@ -405,6 +416,7 @@ function demoApi(): Api {
     async uploadSheet() { throw new Error('رفع الشيتات مش متاح في الوضع التجريبي') },
     async sheetUrl() { throw new Error('مش متاح في الوضع التجريبي') },
     async removeSheet() {},
+    async saveSheetFile() { throw new Error('الحفظ مش متاح في الوضع التجريبي') },
   }
 }
 

@@ -207,3 +207,17 @@ export function viewSheet(path: string, name?: string | null, dl = false) {
   const close = () => { root.unmount(); host.remove() }
   root.render(<Viewer path={path} name={name || ''} dl={dl} onClose={close} />)
 }
+
+/** للي ليهم صلاحية تعديل: شيت xlsx بيفتح في المحرر (زي Excel)، وغير كده بيتعرض */
+export function openSheetEditable(path: string, name?: string | null) {
+  if (!/\.(xlsx|xlsm)$/i.test(path)) { viewSheet(path, name, true); return }
+  void import('./XlEditor').then(({ openXlEditor }) => openXlEditor(name || '', {
+    load: async () => {
+      const url = await api.sheetUrl(path, '', false)
+      const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error('مقدرتش أفتح الشيت (' + r.status + ')')
+      return r.arrayBuffer()
+    },
+    save: (data) => api.saveSheetFile(path, data),
+    download: () => { void openSheet(path, name) },
+  }))
+}

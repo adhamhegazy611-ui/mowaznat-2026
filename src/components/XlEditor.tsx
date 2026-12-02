@@ -1,0 +1,556 @@
+// تعديل شيت الموازنة جوه الموقع زي Excel بالظبط: المعادلات بتتحسب، نفس الألوان والتنسيق الشرطي، والحفظ في نفس الملف
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent as RKey, type MouseEvent as RMouse } from 'react'
+import { createRoot } from 'react-dom/client'
+import { ZoomBar, useZoom } from './ZoomBar'
+import { readBook, K, KR, KC, type Workbook, type Box, type Anchor } from '../lib/xl/book'
+import { Engine } from '../lib/xl/calc'
+import { addr, colName, isErr, shiftFormula, parseAddr, type V } from '../lib/xl/formula'
+import { xfCss, hAlign, shown, CondFmt, ptPx, colPx, type CS } from '../lib/xl/view'
+import { fmtValue } from '../lib/xl/fmt'
+import { buildXlsx } from '../lib/xl/save'
+
+export type XlIO = { load: () => Promise<ArrayBuffer>; save: (data: Uint8Array) => Promise<void>; download?: () => void }
+
+type Sel = { r: number; c: number; r2: number; c2: number }
+type Ed = { text: string; mode: 'enter' | 'edit'; from: 'cell' | 'bar' }
+type Snap = ReturnType<Engine['snapshot']>
+type Act = { si: number; cells: { r: number; c: number; before: Snap; after: Snap }[]; sel: Sel }
+type Clip = { si: number; box: Box; tsv: string; cells: { f?: string; v: V; s: number }[][]; cut: boolean }
+
+const HDR_H = 22, RH_W = 46
+const norm = (s: Sel): Box => ({ r1: Math.min(s.r, s.r2), c1: Math.min(s.c, s.c2), r2: Math.max(s.r, s.r2), c2: Math.max(s.c, s.c2) })
+const inBox = (b: Box, r: number, c: number) => r >= b.r1 && r <= b.r2 && c >= b.c1 && c <= b.c2
+
+type Geo = {
+  rows: number[]; rowH: number[]; rowTop: number[]; rIdx: Map<number, number>
+  cols: number[]; colW: number[]; colLeft: number[]; cIdx: Map<number, number>
+  frR: number; frC: number; total: number
+  span: Map<number, { rs: number; cs: number }>; covered: Set<number>; mergeAt: Map<number, Box>
+}
+function geometry(wb: Workbook, si: number, z: number): Geo {
+  const sh = wb.sheets[si]
+  const R = Math.min(1048576, Math.max(sh.maxR, sh.freeze.r) + 60), C = Math.min(16384, Math.max(sh.maxC, sh.freeze.c, 20) + 10)
+  const colWidth = (c: number) => { const ci = sh.cols.find((x) => c >= x.min && c <= x.max); return ci?.hidden ? -1 : Math.max(2, Math.round(colPx(ci?.w ?? sh.defColW) * z)) }
+  const rows: number[] = [], rowH: number[] = [], rowTop: number[] = [], rIdx = new Map<number, number>()
+  let y = 0
+  for (let r = 1; r <= R; r++) { const ri = sh.rows.get(r); if (ri?.hidden) continue; const h = Math.max(4, Math.round(ptPx(ri?.ht ?? sh.defRowH) * z)); rIdx.set(r, rows.length); rows.push(r); rowH.push(h); rowTop.push(y); y += h }
+  const cols: number[] = [], colW: number[] = [], colLeft: number[] = [], cIdx = new Map<number, number>()
+  let x = 0
+  for (let c = 1; c <= C; c++) { const w = colWidth(c); if (w <= 0) continue; cIdx.set(c, cols.length); cols.push(c); colW.push(w); colLeft.push(x); x += w }
+  const span = new Map<number, { rs: number; cs: number }>(), covered = new Set<number>(), mergeAt = new Map<number, Box>()
+  for (const m of sh.merges) {
+    const vr = rows.filter((r) => r >= m.r1 && r <= m.r2), vc = cols.filter((c) => c >= m.c1 && c <= m.c2)
+    if (!vr.length || !vc.length) continue
+    for (let r = m.r1; r <= Math.min(m.r2, R); r++) for (let c = m.c1; c <= Math.min(m.c2, C); c++) { const k = K(r, c); mergeAt.set(k, m); covered.add(k) }
+    const a = K(vr[0], vc[0]); covered.delete(a); span.set(a, { rs: vr.length, cs: vc.length })
+  }
+  let frR = 0; for (const r of rows) if (r <= sh.freeze.r) frR++
+  let frC = 0; for (const c of cols) if (c <= sh.freeze.c) frC++
+  return { rows, rowH, rowTop, rIdx, cols, colW, colLeft, cIdx, frR, frC, total: y, span, covered, mergeAt }
+}
+
+function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => void }) {
+  const [eng, setEng] = useState<Engine | null>(null)
+  const [err, setErr] = useState('')
+  const [si, setSi] = useState(0)
+  const [sel, setSel] = useState<Sel>({ r: 1, c: 1, r2: 1, c2: 1 })
+  const [ed, setEd] = useState<Ed | null>(null)
+  const [ver, bump] = useReducer((x: number) => x + 1, 0)
+  const [dirty, setDirty] = useState(false)
+  const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [z, setZ] = useZoom('xe', 0.9)
+  const [win, setWin] = useState({ top: 0, h: 900, left: 0, w: 1600 })
+  const undoS = useRef<Act[]>([]), redoS = useRef<Act[]>([])
+  const clip = useRef<Clip | null>(null)
+  const body = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null), cellIn = useRef<HTMLInputElement>(null), barIn = useRef<HTMLInputElement>(null)
+  const drag = useRef(false)
+  const [imgs, setImgs] = useState<Map<string, string>>(new Map())
+  const flash = (t: string, bad = false) => { setMsg({ t, bad }); window.setTimeout(() => setMsg((m) => (m && m.t === t ? null : m)), bad ? 6000 : 2500) }
+
+  useEffect(() => {
+    let dead = false
+    ;(async () => {
+      try {
+        const wb = await readBook(await io.load())
+        if (dead) return
+        const e = new Engine(wb)
+        const first = wb.sheets.findIndex((s) => s.state === 'visible')
+        setSi(first < 0 ? 0 : first); setEng(e)
+      } catch (x) { if (!dead) setErr((x as Error).message) }
+    })()
+    return () => { dead = true }
+  }, [io])
+
+  const wb = eng?.wb
+  const sh = wb?.sheets[si]
+  // الصور (اللوجو): بنطلعها من جوه الملف
+  useEffect(() => {
+    if (!wb) return
+    let dead = false; const urls: string[] = []
+    ;(async () => {
+      const m = new Map<string, string>()
+      const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', svg: 'image/svg+xml', webp: 'image/webp' }
+      for (const p of new Set(wb.sheets.flatMap((x) => x.pics.map((q) => q.path)))) {
+        const ext = (p.split('.').pop() || '').toLowerCase(); if (!MIME[ext]) continue
+        const f = wb.zip.file(p); if (!f) continue
+        const u = URL.createObjectURL(new Blob([await f.async('uint8array')], { type: MIME[ext] })); urls.push(u); m.set(p, u)
+      }
+      if (!dead) setImgs(m)
+    })()
+    return () => { dead = true; urls.forEach((u) => URL.revokeObjectURL(u)) }
+  }, [wb])
+  const geo = useMemo(() => (wb ? geometry(wb, si, z) : null), [wb, si, z, sh?.maxR, sh?.maxC]) // eslint-disable-line react-hooks/exhaustive-deps
+  const cf = useMemo(() => (eng ? new CondFmt(eng.wb, si, eng) : null), [eng, si])
+  useEffect(() => { cf?.reset() }, [ver, cf])
+
+  // أول ما الشيت يفتح: نروح لأول خلية بعد التجميد
+  const zoomed = useRef(new Set<number>())
+  useEffect(() => {
+    if (!sh) return
+    const r = Math.max(1, sh.freeze.r + 1), c = Math.max(1, sh.freeze.c + 1); setSel({ r, c, r2: r, c2: c }); body.current?.scrollTo(0, 0)
+    // أول مرة الشيت يفتح: نفس الزووم المحفوظ في الملف (زي Excel)
+    if (!zoomed.current.has(si)) { zoomed.current.add(si); if (sh.zoom && sh.zoom !== 100) setZ(Math.max(0.3, Math.min(2, sh.zoom / 100))) }
+  }, [si, eng]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onScroll = () => { const b = body.current; if (b) setWin({ top: b.scrollTop, h: b.clientHeight, left: Math.abs(b.scrollLeft), w: b.clientWidth }) }
+  useEffect(() => { onScroll() }, [z, geo]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---------- تنقّل ----------
+  const anchorOf = useCallback((r: number, c: number) => { const m = geo?.mergeAt.get(K(r, c)); return m ? { r: m.r1, c: m.c1, m } : { r, c, m: undefined } }, [geo])
+  const step = (r: number, c: number, dr: number, dc: number): { r: number; c: number } => {
+    if (!geo) return { r, c }
+    const m = geo.mergeAt.get(K(r, c))
+    if (m) { if (dr > 0) r = m.r2; if (dr < 0) r = m.r1; if (dc > 0) c = m.c2; if (dc < 0) c = m.c1 }
+    let ri = geo.rIdx.get(r) ?? 0, ci = geo.cIdx.get(c) ?? 0
+    ri = Math.max(0, Math.min(geo.rows.length - 1, ri + dr)); ci = Math.max(0, Math.min(geo.cols.length - 1, ci + dc))
+    return { r: geo.rows[ri], c: geo.cols[ci] }
+  }
+  const ensureVisible = (r: number, c: number) => {
+    const b = body.current; if (!b || !geo) return
+    const ri = geo.rIdx.get(r), ci = geo.cIdx.get(c); if (ri == null || ci == null) return
+    const frH = geo.frR ? geo.rowTop[geo.frR - 1] + geo.rowH[geo.frR - 1] : 0, frW = geo.frC ? geo.colLeft[geo.frC - 1] + geo.colW[geo.frC - 1] : 0
+    if (ri >= geo.frR) {
+      const top = geo.rowTop[ri] + HDR_H, bot = geo.rowTop[ri] + geo.rowH[ri] + HDR_H
+      if (top - frH < b.scrollTop + HDR_H) b.scrollTop = top - (HDR_H + frH)
+      else if (bot > b.scrollTop + b.clientHeight) b.scrollTop = bot - b.clientHeight + 4
+    }
+    if (ci >= geo.frC) {
+      const l = geo.colLeft[ci] + RH_W, rr = geo.colLeft[ci] + geo.colW[ci] + RH_W
+      const sx = Math.abs(b.scrollLeft)
+      const sign = sh?.rtl && b.scrollLeft <= 0 ? -1 : 1
+      if (l - frW < sx + RH_W) b.scrollLeft = sign * (l - (RH_W + frW))
+      else if (rr > sx + b.clientWidth) b.scrollLeft = sign * (rr - b.clientWidth + 4)
+    }
+  }
+  const go = (r: number, c: number, extend = false) => {
+    const a = anchorOf(r, c)
+    setSel((s) => (extend ? { ...s, r2: r, c2: c } : { r: a.r, c: a.c, r2: a.m ? a.m.r2 : a.r, c2: a.m ? a.m.c2 : a.c }))
+    ensureVisible(r, c)
+  }
+
+  // ---------- تعديل ----------
+  const record = (cells: Act['cells']) => {
+    if (!cells.length) return
+    undoS.current.push({ si, cells, sel }); if (undoS.current.length > 200) undoS.current.shift()
+    redoS.current = []; setDirty(true); bump()
+  }
+  const isTextFmt = (r: number, c: number) => { const cell = sh?.cells.get(K(r, c)); return !!cell && wb?.xfs[cell.s]?.fmt === '@' }
+  const write = (r: number, c: number, text: string, cells: Act['cells'], opt: { asText?: boolean; style?: number } = {}): boolean => {
+    if (!eng) return false
+    const before = eng.snapshot(si, r, c)
+    const res = eng.setInput(si, r, c, text, { asText: opt.asText || isTextFmt(r, c) })
+    if (!res.ok) { flash(res.err, true); return false }
+    if (opt.style != null) { const cell = sh!.cells.get(K(r, c)); if (cell) cell.s = opt.style; else if (opt.style) sh!.cells.set(K(r, c), { v: null, s: opt.style }) }
+    cells.push({ r, c, before, after: eng.snapshot(si, r, c) })
+    return true
+  }
+  const rawText = (r: number, c: number): string => {
+    const cell = sh?.cells.get(K(r, c)); if (!cell) return ''
+    if (cell.f != null) return '=' + cell.f
+    const v = cell.v
+    if (v == null) return ''
+    if (typeof v === 'number') { const f = wb!.xfs[cell.s]?.fmt ?? ''; if (/%/.test(f)) return String(+(v * 100).toPrecision(15)) + '%'; return String(+v.toPrecision(15)) }
+    if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE'
+    if (isErr(v)) return v.e
+    return v
+  }
+  const startEdit = (mode: Ed['mode'], text?: string, from: Ed['from'] = 'cell') => {
+    const cell = sh?.cells.get(K(sel.r, sel.c))
+    if (cell?.part || cell?.ft === 'array') { flash('الخلية دي جزء من معادلة مصفوفة — مينفعش تتعدل لوحدها', true); return }
+    setEd({ text: text ?? rawText(sel.r, sel.c), mode, from })
+  }
+  useEffect(() => { if (ed?.from === 'cell') { const i = cellIn.current; if (i) { i.focus(); const n = i.value.length; i.setSelectionRange(n, n) } } }, [ed?.from, ed != null]) // eslint-disable-line react-hooks/exhaustive-deps
+  const commit = (move: [number, number] | null): boolean => {
+    if (!ed) return true
+    const cells: Act['cells'] = []
+    let text = ed.text
+    if (text.startsWith('=')) { const opens = (text.match(/\(/g) || []).length - (text.match(/\)/g) || []).length; if (opens > 0) text += ')'.repeat(opens) }
+    if (text !== rawText(sel.r, sel.c)) { if (!write(sel.r, sel.c, text, cells)) return false }
+    record(cells); setEd(null)
+    root.current?.focus()
+    if (move) { const p = step(sel.r, sel.c, move[0], move[1]); go(p.r, p.c) }
+    return true
+  }
+  const cancel = () => { setEd(null); root.current?.focus() }
+  const clearSel = () => {
+    if (!sh) return
+    const b = norm(sel), cells: Act['cells'] = []
+    for (const [k, cell] of [...sh.cells]) { const r = KR(k), c = KC(k); if (!inBox(b, r, c) || (cell.v == null && cell.f == null) || cell.part || cell.ft === 'array') continue; write(r, c, '', cells) }
+    record(cells)
+  }
+  const applyAct = (a: Act, back: boolean) => {
+    if (!eng) return
+    const list = back ? [...a.cells].reverse() : a.cells
+    for (const x of list) eng.restore(a.si, x.r, x.c, back ? x.before : x.after)
+    if (a.si !== si) setSi(a.si)
+    setSel(a.sel); setDirty(true); bump()
+  }
+  const undo = () => { const a = undoS.current.pop(); if (!a) return; applyAct(a, true); redoS.current.push(a) }
+  const redo = () => { const a = redoS.current.pop(); if (!a) return; applyAct(a, false); undoS.current.push(a) }
+
+  const copy = (cut: boolean): string => {
+    if (!sh || !wb) return ''
+    const b = norm(sel), cells: Clip['cells'] = [], lines: string[] = []
+    for (let r = b.r1; r <= b.r2; r++) {
+      if (geo && !geo.rIdx.has(r)) continue
+      const row: Clip['cells'][number] = [], txt: string[] = []
+      for (let c = b.c1; c <= b.c2; c++) {
+        if (geo && !geo.cIdx.has(c)) continue
+        const cell = sh.cells.get(K(r, c))
+        row.push({ f: cell?.f, v: cell?.v ?? null, s: cell?.s ?? 0 })
+        txt.push(shown(wb, cell).t)
+      }
+      cells.push(row); lines.push(txt.join('\t'))
+    }
+    const tsv = lines.join('\n')
+    clip.current = { si, box: b, tsv, cells, cut }
+    return tsv
+  }
+  const paste = (text: string) => {
+    if (!sh || !geo) return
+    const cells: Act['cells'] = []
+    const c0 = clip.current
+    const visR = (start: number, n: number) => { const out: number[] = []; let i = geo.rIdx.get(start) ?? 0; while (out.length < n && i < geo.rows.length) out.push(geo.rows[i++]); return out }
+    const visC = (start: number, n: number) => { const out: number[] = []; let i = geo.cIdx.get(start) ?? 0; while (out.length < n && i < geo.cols.length) out.push(geo.cols[i++]); return out }
+    if (c0 && text.replace(/\r/g, '').replace(/\n$/, '') === c0.tsv) {
+      const R = visR(sel.r, c0.cells.length), C = visC(sel.c, c0.cells[0]?.length ?? 0)
+      const dr = sel.r - c0.box.r1, dc = sel.c - c0.box.c1
+      c0.cells.forEach((row, i) => row.forEach((x, j) => {
+        const r = R[i], c = C[j]; if (r == null || c == null) return
+        const t = x.f != null ? '=' + (c0.cut ? x.f : shiftFormula(x.f, dr, dc)) : x.v == null ? '' : typeof x.v === 'number' ? String(x.v) : typeof x.v === 'boolean' ? (x.v ? 'TRUE' : 'FALSE') : isErr(x.v) ? x.v.e : x.v
+        write(r, c, t, cells, { asText: typeof x.v === 'string' && x.f == null, style: x.s })
+      }))
+      if (c0.cut && c0.si === si) {
+        for (let r = c0.box.r1; r <= c0.box.r2; r++) for (let c = c0.box.c1; c <= c0.box.c2; c++) if (!(r >= sel.r && r < sel.r + R.length && c >= sel.c && c < sel.c + C.length)) write(r, c, '', cells)
+        clip.current = null
+      }
+      setSel({ r: sel.r, c: sel.c, r2: R[R.length - 1] ?? sel.r, c2: C[C.length - 1] ?? sel.c })
+    } else {
+      const rows = text.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((l) => l.split('\t'))
+      const R = visR(sel.r, rows.length), C = visC(sel.c, Math.max(...rows.map((x) => x.length)))
+      rows.forEach((row, i) => row.forEach((t, j) => { const r = R[i], c = C[j]; if (r != null && c != null) write(r, c, t, cells) }))
+      setSel({ r: sel.r, c: sel.c, r2: R[R.length - 1] ?? sel.r, c2: C[C.length - 1] ?? sel.c })
+    }
+    record(cells)
+  }
+  const fill = (down: boolean) => {
+    if (!sh) return
+    const b = norm(sel), cells: Act['cells'] = []
+    if (down ? b.r1 === b.r2 : b.c1 === b.c2) return
+    for (let i = down ? b.c1 : b.r1; i <= (down ? b.c2 : b.r2); i++) {
+      const sr = down ? b.r1 : i, sc = down ? i : b.c1, src = sh.cells.get(K(sr, sc))
+      for (let j = (down ? b.r1 : b.c1) + 1; j <= (down ? b.r2 : b.c2); j++) {
+        const r = down ? j : i, c = down ? i : j
+        if (geo && (!geo.rIdx.has(r) || !geo.cIdx.has(c))) continue
+        const t = src?.f != null ? '=' + shiftFormula(src.f, r - sr, c - sc) : src?.v == null ? '' : typeof src.v === 'number' ? String(src.v) : isErr(src.v) ? src.v.e : String(src.v)
+        write(r, c, t, cells, { asText: typeof src?.v === 'string' && src?.f == null, style: src?.s })
+      }
+    }
+    record(cells)
+  }
+
+  const save = async () => {
+    if (!eng || saving) return
+    if (ed && !commit(null)) return
+    setSaving(true); setMsg({ t: '⏳ بيحفظ…' })
+    try { const data = await buildXlsx(eng); await io.save(data); setDirty(false); flash('✓ اتحفظ في نفس الشيت') }
+    catch (x) { flash('⚠️ ماتحفظش: ' + (x as Error).message, true) }
+    setSaving(false)
+  }
+  const close = () => { if (dirty && !confirm('فيه تعديلات ماتحفظتش. تقفل من غير حفظ؟')) return; onClose() }
+
+  // ---------- الكيبورد ----------
+  const onKey = (e: RKey) => {
+    if (!sh || !geo) return
+    const ctrl = e.ctrlKey || e.metaKey, k = e.key
+    const rtl = sh.rtl
+    const H = (dc: number) => (rtl ? -dc : dc)
+    if (ed) {
+      if (k === 'Enter') { e.preventDefault(); commit(e.shiftKey ? [-1, 0] : [1, 0]) }
+      else if (k === 'Tab') { e.preventDefault(); commit([0, e.shiftKey ? -1 : 1]) }
+      else if (k === 'Escape') { e.preventDefault(); cancel() }
+      else if (ed.mode === 'enter' && ed.from === 'cell' && /^Arrow/.test(k) && !ed.text.startsWith('=')) {
+        e.preventDefault(); commit(k === 'ArrowUp' ? [-1, 0] : k === 'ArrowDown' ? [1, 0] : k === 'ArrowLeft' ? [0, H(-1)] : [0, H(1)])
+      }
+      return
+    }
+    if (ctrl && (k === 's' || k === 'S' || k === 'س')) { e.preventDefault(); void save(); return }
+    if (ctrl && (k === 'z' || k === 'Z' || k === 'ئ')) { e.preventDefault(); undo(); return }
+    if (ctrl && (k === 'y' || k === 'Y' || k === 'غ')) { e.preventDefault(); redo(); return }
+    if (ctrl && (k === 'd' || k === 'D' || k === 'ي')) { e.preventDefault(); fill(true); return }
+    if (ctrl && (k === 'r' || k === 'R' || k === 'ق')) { e.preventDefault(); fill(false); return }
+    if (ctrl && (k === 'a' || k === 'A' || k === 'ش')) { e.preventDefault(); setSel({ r: 1, c: 1, r2: sh.maxR || 1, c2: sh.maxC || 1 }); return }
+    const cur = { r: sel.r2, c: sel.c2 }
+    const mv = (dr: number, dc: number) => {
+      e.preventDefault()
+      if (e.shiftKey) { const p = step(cur.r, cur.c, dr, dc); go(p.r, p.c, true) }
+      else { const p = step(sel.r, sel.c, dr, dc); go(p.r, p.c) }
+    }
+    switch (k) {
+      case 'ArrowUp': return mv(ctrl ? -100000 : -1, 0)
+      case 'ArrowDown': return mv(ctrl ? Math.max(1, (geo.rIdx.get(sh.maxR) ?? 0) - (geo.rIdx.get(sel.r) ?? 0)) : 1, 0)
+      case 'ArrowLeft': return mv(0, H(-1) * (ctrl ? 100000 : 1))
+      case 'ArrowRight': return mv(0, H(1) * (ctrl ? 100000 : 1))
+      case 'Enter': return mv(e.shiftKey ? -1 : 1, 0)
+      case 'Tab': e.preventDefault(); { const p = step(sel.r, sel.c, 0, e.shiftKey ? -1 : 1); go(p.r, p.c) } return
+      case 'PageDown': return mv(25, 0)
+      case 'PageUp': return mv(-25, 0)
+      case 'Home': e.preventDefault(); go(ctrl ? geo.rows[0] : sel.r, geo.cols[0]); return
+      case 'F2': e.preventDefault(); startEdit('edit'); return
+      case 'Delete': e.preventDefault(); clearSel(); return
+      case 'Backspace': e.preventDefault(); startEdit('enter', ''); return
+    }
+    if (!ctrl && !e.altKey && k.length === 1) { e.preventDefault(); startEdit('enter', k) }
+  }
+  useEffect(() => {
+    const onCopy = (e: ClipboardEvent) => { if (ed || !root.current?.contains(document.activeElement)) return; e.preventDefault(); e.clipboardData?.setData('text/plain', copy(false)) }
+    const onCut = (e: ClipboardEvent) => { if (ed || !root.current?.contains(document.activeElement)) return; e.preventDefault(); e.clipboardData?.setData('text/plain', copy(true)) }
+    const onPaste = (e: ClipboardEvent) => { if (ed || !root.current?.contains(document.activeElement)) return; e.preventDefault(); paste(e.clipboardData?.getData('text/plain') ?? '') }
+    document.addEventListener('copy', onCopy); document.addEventListener('cut', onCut); document.addEventListener('paste', onPaste)
+    const up = () => { drag.current = false }
+    document.addEventListener('mouseup', up)
+    const bu = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = '' } }
+    window.addEventListener('beforeunload', bu)
+    return () => { document.removeEventListener('copy', onCopy); document.removeEventListener('cut', onCut); document.removeEventListener('paste', onPaste); document.removeEventListener('mouseup', up); window.removeEventListener('beforeunload', bu) }
+  })
+
+  // ---------- الماوس ----------
+  const pointable = () => { if (!ed || !ed.text.startsWith('=')) return false; const t = ed.text.trimEnd(); return /[=+\-*/^&(,;<>:]$/.test(t) }
+  const onCellDown = (e: RMouse, r: number, c: number) => {
+    if (e.button !== 0) return
+    if (pointable()) {
+      e.preventDefault()
+      setEd((x) => (x ? { ...x, text: x.text + addr(r, c) } : x))
+      window.setTimeout(() => (ed?.from === 'bar' ? barIn.current : cellIn.current)?.focus(), 0)
+      return
+    }
+    if (ed && !commit(null)) return
+    e.preventDefault(); root.current?.focus()
+    if (e.shiftKey) { setSel((s) => ({ ...s, r2: r, c2: c })); return }
+    const a = anchorOf(r, c)
+    setSel({ r: a.r, c: a.c, r2: a.m ? a.m.r2 : a.r, c2: a.m ? a.m.c2 : a.c }); drag.current = true
+  }
+  const onCellEnter = (r: number, c: number) => { if (drag.current && !ed) setSel((s) => ({ ...s, r2: r, c2: c })) }
+  const onHdrDown = (e: RMouse, kind: 'r' | 'c', n: number) => {
+    if (ed && !commit(null)) return
+    e.preventDefault(); root.current?.focus()
+    if (kind === 'c') setSel((s) => (e.shiftKey ? { ...s, r: 1, r2: Math.max(sh!.maxR, 1), c2: n } : { r: 1, c: n, r2: Math.max(sh!.maxR, 1), c2: n }))
+    else setSel((s) => (e.shiftKey ? { ...s, c: 1, c2: Math.max(sh!.maxC, 1), r2: n } : { r: n, c: 1, r2: n, c2: Math.max(sh!.maxC, 1) }))
+  }
+
+  // ---------- العرض ----------
+  const box = norm(sel)
+  const active = sh?.cells.get(K(sel.r, sel.c))
+  const stats = useMemo(() => {
+    if (!sh || (box.r1 === box.r2 && box.c1 === box.c2)) return null
+    let s = 0, n = 0, cnt = 0
+    for (const [k, cell] of sh.cells) { const r = KR(k), c = KC(k); if (!inBox(box, r, c)) continue; if (cell.v != null && cell.v !== '') cnt++; if (typeof cell.v === 'number') { s += cell.v; n++ } }
+    return { s, n, cnt }
+  }, [sh, box.r1, box.r2, box.c1, box.c2, ver]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  let grid: ReactNode = null
+  if (wb && sh && geo && cf) {
+    const frH = geo.frR ? geo.rowTop[geo.frR - 1] + geo.rowH[geo.frR - 1] : 0
+    const viewTop = Math.max(0, win.top - HDR_H - frH + (geo.frR ? geo.rowTop[geo.frR] ?? 0 : 0))
+    let i0 = geo.frR, i1 = geo.rows.length - 1
+    { let lo = geo.frR, hi = geo.rows.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (geo.rowTop[mid] + geo.rowH[mid] <= viewTop) lo = mid + 1; else hi = mid } i0 = Math.max(geo.frR, lo - 12) }
+    { const end = viewTop + win.h + 300; let j = i0; while (j < geo.rows.length - 1 && geo.rowTop[j] < end) j++; i1 = Math.min(geo.rows.length - 1, j + 12) }
+    // نوسّع لفوق عشان الخلايا المدموجة اللي بتبدأ قبل الشباك
+    for (const m of sh.merges) { const a = geo.rIdx.get(m.r1), b2 = geo.rIdx.get(m.r2) ?? a; if (a != null && b2 != null && a < i0 && b2 >= i0 && a >= geo.frR) i0 = a }
+    // الأعمدة اللي باينة بس (+ احتياطي)
+    const frW = geo.frC ? geo.colLeft[geo.frC - 1] + geo.colW[geo.frC - 1] : 0
+    const vl = Math.max(0, win.left - RH_W - frW + (geo.frC ? geo.colLeft[geo.frC] ?? 0 : 0))
+    let j0 = geo.frC, j1 = geo.cols.length - 1
+    { let lo = geo.frC, hi = geo.cols.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (geo.colLeft[mid] + geo.colW[mid] <= vl) lo = mid + 1; else hi = mid } j0 = Math.max(geo.frC, lo - 4) }
+    { const end = vl + win.w + 400; let j = j0; while (j < geo.cols.length - 1 && geo.colLeft[j] < end) j++; j1 = Math.min(geo.cols.length - 1, j + 4) }
+    for (const m of sh.merges) {
+      const ra = geo.rIdx.get(m.r1) ?? -1, rb = geo.rIdx.get(m.r2) ?? ra
+      if (rb < i0 && ra >= geo.frR) continue
+      if (ra > i1) continue
+      const a = geo.cIdx.get(m.c1), b2 = geo.cIdx.get(m.c2) ?? a
+      if (a != null && b2 != null && a < j0 && b2 >= j0 && a >= geo.frC) j0 = a
+    }
+    const showGrid = sh.grid
+    const colsTotal = geo.colLeft.length ? geo.colLeft[geo.colLeft.length - 1] + geo.colW[geo.colW.length - 1] : 0
+    const renderRow = (i: number, frozen: boolean, last: number) => {
+      const r = geo.rows[i]
+      const tds: ReactNode[] = []
+      for (let j = 0; j < geo.cols.length; j++) {
+        if (j >= geo.frC && j < j0) { if (j === geo.frC && j0 > geo.frC) tds.push(<td key="gl" className="gap" colSpan={j0 - geo.frC} />); continue }
+        if (j > j1) { tds.push(<td key="gr" className="gap" colSpan={geo.cols.length - j1 - 1} />); break }
+        const c = geo.cols[j], k = K(r, c)
+        if (geo.covered.has(k)) continue
+        const sp = geo.span.get(k)
+        const cell = sh.cells.get(k)
+        const v = cell?.v ?? null
+        const base: CS = cell ? xfCss(wb, cell.s) : (() => { const ci = sh.cols.find((x) => c >= x.min && c <= x.max), ri = sh.rows.get(r); const s = ri?.s ?? ci?.s; return s ? xfCss(wb, s) : {} })()
+        const st: CSSProperties = { ...(base as CSSProperties) }
+        // الزووم: بنكبّر الخط نفسه (مش CSS zoom) عشان التجميد يفضل مظبوط
+        st.fontSize = Math.max(6, (parseFloat(String(base.fontSize ?? '')) || 14.67) * z) + 'px'
+        if (base.paddingInline) st.paddingInline = parseFloat(String(base.paddingInline)) * z + 'px'
+        let txt = ''
+        let fcol: string | undefined
+        if (cell && v != null) { const d = shown(wb, cell); txt = d.t; fcol = d.color }
+        const cfs = cf.style(r, c, v)
+        if (cfs) {
+          if (cfs.fmt && typeof v === 'number') { const d = fmtValue(v, cfs.fmt); txt = d.t; if (d.color) fcol = d.color }
+          if (cfs.bg) st.background = cfs.bg
+          if (cfs.color) st.color = cfs.color
+          if (cfs.b != null) st.fontWeight = cfs.b ? 700 : 400
+          if (cfs.i != null) st.fontStyle = cfs.i ? 'italic' : 'normal'
+          if (cfs.u || cfs.strike) st.textDecoration = [cfs.u && 'underline', cfs.strike && 'line-through'].filter(Boolean).join(' ')
+          if (cfs.bt) st.borderTop = cfs.bt; if (cfs.bb) st.borderBottom = cfs.bb; if (cfs.bl) st.borderLeft = cfs.bl; if (cfs.br) st.borderRight = cfs.br
+        }
+        if (fcol) st.color = fcol
+        const al = hAlign(wb, cell, v)
+        st.textAlign = al as CSSProperties['textAlign']
+        if (typeof v === 'number') {
+          // الأرقام بتتكتب من الشمال لليمين (-1,234 مش 1,234-) زي Excel
+          st.direction = 'ltr'
+          st.textAlign = al === 'end' ? (sh.rtl ? 'left' : 'right') : al === 'start' ? (sh.rtl ? 'right' : 'left') : (al as CSSProperties['textAlign'])
+        }
+        // النص الطويل يعدّي على الخلايا الفاضية جنبه (زي Excel)
+        if (txt && typeof v === 'string' && !st.whiteSpace && !sp) {
+          const nxt = sh.cells.get(K(r, geo.cols[j + 1] ?? c + 1))
+          if (!nxt || nxt.v == null || nxt.v === '') { st.overflow = 'visible'; st.position = 'relative'; st.zIndex = 1 }
+        }
+        if (!showGrid) { st.borderTopColor = st.borderTop ? undefined : 'transparent' }
+        const fc = j < geo.frC
+        if (frozen || fc) {
+          st.position = 'sticky'
+          if (frozen) st.top = HDR_H + geo.rowTop[i]
+          if (fc) { if (sh.rtl) st.right = RH_W + geo.colLeft[j]; else st.left = RH_W + geo.colLeft[j] } // فعلي مش منطقي: الأرقام اتجاهها ltr
+          st.zIndex = frozen && fc ? 4 : 3
+          if (!st.background) st.background = '#fff'
+        }
+        const rs = sp ? Math.min(sp.rs, last - i + 1) : 1
+        const inSel = inBox(box, r, c) || (sp && box.r1 <= r + sp.rs - 1 && box.r2 >= r && box.c1 <= c + sp.cs - 1 && box.c2 >= c)
+        const isAct = r === sel.r && c === sel.c
+        const cs = sp ? Math.min(sp.cs, (j < geo.frC ? geo.frC : j1 + 1) - j) : 1
+        tds.push(
+          <td key={c} data-r={r} data-c={c} rowSpan={rs > 1 ? rs : undefined} colSpan={cs > 1 ? cs : undefined}
+            className={(inSel ? 's' : '') + (isAct ? ' a' : '') + (showGrid ? '' : ' ng')} style={st}
+            onMouseDown={(e) => onCellDown(e, r, c)} onMouseEnter={() => onCellEnter(r, c)} onDoubleClick={() => startEdit('edit')}>
+            {isAct && ed && ed.from === 'cell'
+              ? <input ref={cellIn} className="xe-in" dir="auto" value={ed.text} onChange={(e) => setEd({ ...ed, text: e.target.value })} style={{ minWidth: '100%', fontSize: st.fontSize, fontFamily: st.fontFamily as string }} />
+              : txt}
+          </td>,
+        )
+      }
+      const rowSel = r >= box.r1 && r <= box.r2
+      return (
+        <tr key={r} style={{ height: geo.rowH[i] }}>
+          <th className={'rh' + (rowSel ? ' on' : '')} style={frozen ? { top: HDR_H + geo.rowTop[i], zIndex: 6 } : undefined} onMouseDown={(e) => onHdrDown(e, 'r', r)}>{r}</th>
+          {tds}
+        </tr>
+      )
+    }
+    const bodyRows: ReactNode[] = []
+    for (let i = 0; i < geo.frR; i++) bodyRows.push(renderRow(i, true, geo.frR - 1))
+    const topGap = geo.rowTop[i0] - (geo.frR ? geo.rowTop[geo.frR] ?? 0 : 0)
+    if (topGap > 0) bodyRows.push(<tr key="gt" style={{ height: topGap }}><td colSpan={geo.cols.length + 1} className="gap" /></tr>)
+    for (let i = i0; i <= i1; i++) bodyRows.push(renderRow(i, false, i1))
+    const botGap = geo.total - (geo.rowTop[i1] + geo.rowH[i1])
+    if (botGap > 0) bodyRows.push(<tr key="gb" style={{ height: botGap }}><td colSpan={geo.cols.length + 1} className="gap" /></tr>)
+    const ax = (a: Anchor) => { let j = geo.cIdx.get(a.c + 1); let off = a.co / 9525 * z; if (j == null) { j = geo.cols.findIndex((c) => c > a.c + 1); off = 0 } return j < 0 ? colsTotal : geo.colLeft[j] + off }
+    const ay = (a: Anchor) => { let i = geo.rIdx.get(a.r + 1); let off = a.ro / 9525 * z; if (i == null) { i = geo.rows.findIndex((r) => r > a.r + 1); off = 0 } return i < 0 ? geo.total : geo.rowTop[i] + off }
+    const pics = sh.pics.map((p, n) => {
+      const u = imgs.get(p.path); if (!u) return null
+      const x1 = ax(p.from), y1 = ay(p.from)
+      const w = p.to ? ax(p.to) - x1 : (p.cx ?? 0) / 9525 * z, h = p.to ? ay(p.to) - y1 : (p.cy ?? 0) / 9525 * z
+      if (w <= 1 || h <= 1) return null
+      return <img key={n} src={u} alt="" className="xe-pic" style={{ top: HDR_H + y1, [sh.rtl ? 'right' : 'left']: RH_W + x1, width: w, height: h }} />
+    })
+    grid = (
+      <>
+      {pics}
+      <table className="xe-t" dir={sh.rtl ? 'rtl' : 'ltr'} style={{ width: RH_W + colsTotal, fontSize: 14.67 * z }}>
+        <colgroup><col style={{ width: RH_W }} />{geo.colW.map((w, j) => <col key={j} style={{ width: w }} />)}</colgroup>
+        <thead>
+          <tr style={{ height: HDR_H }}>
+            <th className="corner" onMouseDown={(e) => { e.preventDefault(); setSel({ r: 1, c: 1, r2: Math.max(sh.maxR, 1), c2: Math.max(sh.maxC, 1) }) }} />
+            {geo.cols.map((c, j) => <th key={c} className={'ch' + (c >= box.c1 && c <= box.c2 ? ' on' : '')} style={j < geo.frC ? { [sh.rtl ? 'right' : 'left']: RH_W + geo.colLeft[j], zIndex: 8 } : undefined} onMouseDown={(e) => onHdrDown(e, 'c', c)}>{colName(c)}</th>)}
+          </tr>
+        </thead>
+        <tbody>{bodyRows}</tbody>
+      </table>
+      </>
+    )
+  }
+
+  const visible = wb ? wb.sheets.map((s, i) => ({ s, i })).filter((x) => x.s.state === 'visible') : []
+  const barText = ed ? ed.text : rawText(sel.r, sel.c)
+  const ref = box.r1 === box.r2 && box.c1 === box.c2 ? addr(sel.r, sel.c) : addr(box.r1, box.c1) + ':' + addr(box.r2, box.c2)
+  const fmtN = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: 2 })
+  const sel1 = active?.ext ? '🔗 المعادلة دي بتاخد من ملف تاني — قيمتها مش هتتغير هنا' : active?.part || active?.ft === 'array' ? '{ } معادلة مصفوفة' : ''
+
+  return (
+    <div className="sv-back" onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}>
+      <div className="sv xe" style={{ width: 'min(1700px,100%)', height: '97vh' }} ref={root} tabIndex={0} onKeyDown={onKey}>
+        <div className="sv-hd" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <span className="file-link xls" style={{ pointerEvents: 'none' }}><span className="fi">XLS</span>{name || 'شيت الموازنة'}</span>
+          <span className="sv-ro" style={{ background: dirty ? '#fff4e0' : '#e8f4ec', color: dirty ? '#9a5b00' : '#1d7a45' }}>{dirty ? '✏️ فيه تعديلات ماتحفظتش' : '✏️ تعديل'}</span>
+          <div style={{ display: 'flex', gap: 6, marginInlineStart: 'auto', flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="btn small" onClick={undo} disabled={!undoS.current.length} title="تراجع (Ctrl+Z)">↶</button>
+            <button type="button" className="btn small" onClick={redo} disabled={!redoS.current.length} title="إعادة (Ctrl+Y)">↷</button>
+            <ZoomBar z={z} set={setZ} />
+            {io.download && <button type="button" className="btn small" onClick={io.download}>⬇ تنزيل</button>}
+            <button type="button" className="btn small primary" onClick={() => void save()} disabled={!eng || saving || !dirty} title="Ctrl+S">💾 حفظ</button>
+            <button type="button" className="btn small" onClick={close}>✕ إغلاق</button>
+          </div>
+        </div>
+        <div className="xe-bar">
+          <span className="xe-ref">{ref}</span>
+          <span className="xe-fx">fx</span>
+          <input ref={barIn} className="xe-fin" dir="auto" value={barText} disabled={!eng}
+            onFocus={() => { if (!ed) startEdit('edit', undefined, 'bar'); else if (ed.from !== 'bar') setEd({ ...ed, from: 'bar' }) }}
+            onChange={(e) => setEd(ed ? { ...ed, text: e.target.value } : { text: e.target.value, mode: 'edit', from: 'bar' })}
+            onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); commit([1, 0]) } else if (e.key === 'Escape') { e.preventDefault(); cancel() } else if (e.key === 'Tab') { e.preventDefault(); commit([0, 1]) } }} />
+        </div>
+        {sel1 && <div className="xe-note">{sel1}</div>}
+        <div className="xe-body" ref={body} onScroll={onScroll}>
+          {err ? <div className="sv-msg err">{err}</div> : !grid ? <div className="sv-msg">جاري فتح الشيت…</div> : <div className="xe-zoom">{grid}</div>}
+        </div>
+        <div className="xe-foot">
+          {visible.length > 1 && <div className="xe-tabs">{visible.map(({ s, i }) => <button key={i} className={i === si ? 'on' : ''} onClick={() => { if (ed && !commit(null)) return; setSi(i) }}>{s.name}</button>)}</div>}
+          <div className="xe-stat">
+            {msg ? <b style={{ color: msg.bad ? '#c0392b' : '#1d7a45' }}>{msg.t}</b>
+              : stats ? <>المجموع: <b>{fmtN(stats.s)}</b> · المتوسط: <b>{stats.n ? fmtN(stats.s / stats.n) : '—'}</b> · العدد: <b>{stats.cnt}</b></>
+                : <span style={{ opacity: 0.7 }}>Enter تأكيد · F2 تعديل · Ctrl+Z تراجع · Ctrl+C / Ctrl+V نسخ ولصق · Ctrl+D تكملة لتحت · Ctrl+S حفظ</span>}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** يفتح محرر الشيت (Excel جوه الموقع) */
+export function openXlEditor(name: string, io: XlIO) {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const close = () => { root.unmount(); host.remove() }
+  root.render(<Editor name={name} io={io} onClose={close} />)
+}
+export { parseAddr }

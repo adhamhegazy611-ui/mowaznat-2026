@@ -6,8 +6,7 @@ import ProjectsPage from './components/ProjectsPage'
 import SummaryPage from './components/SummaryPage'
 import AdminPage from './components/AdminPage'
 import HistoryList from './components/HistoryList'
-import { viewSheet } from './components/SheetViewer'
-import { editSheet } from './components/SheetEditor'
+import { viewSheet, openSheetEditable } from './components/SheetViewer'
 import { bulkImport } from './components/BulkImport'
 import type { HistoryEntry } from './lib/types'
 import type { FieldKey } from './lib/columns'
@@ -96,7 +95,7 @@ export default function App() {
     if (!p) return toast('المشروع ده مش موجود في الموازنات')
     if (!p.sheet_path) return toast('«' + p.name + '» ملوش شيت موازنة مرفوع')
     const ed = session.role === 'admin' || session.role === 'editor'
-    if (!(ed && editSheet(p.sheet_path, p.sheet_name, session.role === 'admin'))) viewSheet(p.sheet_path, p.sheet_name, ed)
+    if (ed) openSheetEditable(p.sheet_path, p.sheet_name); else viewSheet(p.sheet_path, p.sheet_name)
   }, [session, projects, toast])
 
   useEffect(() => {

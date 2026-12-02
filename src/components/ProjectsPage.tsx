@@ -4,8 +4,7 @@ import type { Mark, Project, Reviewer } from '../lib/types'
 import { BLANK, QUICK_LABEL, quickPass, type QuickKey, computeTotals, copyText, displayValue, fmtDate, fmtNum, loadPref, normalize, savePref } from '../lib/util'
 import { isUrl, fileKind } from '../lib/files'
 import { FilesChip } from './FileList'
-import { viewSheet } from './SheetViewer'
-import { editSheet } from './SheetEditor'
+import { viewSheet, openSheetEditable } from './SheetViewer'
 import { exportToExcel } from '../lib/exportExcel'
 import ColumnFilter, { type SortDir } from './ColumnFilter'
 import ProjectForm from './ProjectForm'
@@ -160,7 +159,7 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
               onClick={(e) => {
                 e.preventDefault()
                 e.stopPropagation()
-                if (canEdit) { if (!editSheet(p.sheet_path!, p.sheet_name, isAdmin)) viewSheet(p.sheet_path!, p.sheet_name, true) } else viewSheet(p.sheet_path!, p.sheet_name)
+                if (canEdit) openSheetEditable(p.sheet_path!, p.sheet_name); else viewSheet(p.sheet_path!, p.sheet_name)
               }}>
               <span className="fi">XLS</span>فتح الشيت
             </a>

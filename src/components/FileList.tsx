@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ProjectFile, FileKind } from '../lib/types'
 import { api } from '../lib/api'
 import { openPdf } from '../lib/files'
-import { viewSheet } from './SheetViewer'
+import { viewSheet, openSheetEditable } from './SheetViewer'
 import { cropPdf } from './PdfCrop'
 import { viewPriceAnalysis } from './PriceAnalysis'
 
@@ -19,7 +19,7 @@ export const KIND: Record<FileKind, { label: string; hint: string; accept: strin
 export function openFile(f: ProjectFile, canDl: boolean) {
   if (f.k === 'pdf') return openPdf(f.p, f.n)
   if (f.k === 'pa') { viewPriceAnalysis(f.p, f.n, canDl); return Promise.resolve() }
-  viewSheet(f.p, f.n, canDl)
+  if (canDl) openSheetEditable(f.p, f.n); else viewSheet(f.p, f.n)
   return Promise.resolve()
 }
 
