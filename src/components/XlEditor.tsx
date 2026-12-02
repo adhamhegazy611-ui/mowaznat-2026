@@ -528,7 +528,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
           else if (typeof v === 'number' && /^-?\d{4,}(\.\d+)?$/.test(txt) && !(Number.isInteger(v) && v >= 1900 && v <= 2100)) txt = txt.replace(/^(-?)(\d+)/, (_m, sg: string, d: string) => sg + d.replace(/\B(?=(\d{3})+(?!\d))/g, ','))
           const cls: string[] = ['k']
           if (typeof v === 'number') {
-            cls.push('n'); st.direction = 'ltr'
+            cls.push('n') // الاتجاه ltr على الرقم نفسه جوه (مش على الخلية) عشان الحدود تفضل زي بعض
             if (txt.startsWith('(') && v < 0) txt = '-' + txt.replace(/[()]/g, '')
             if (v < 0 && !/[1-9١-٩]/.test(txt)) txt = txt.replace('-', '') // -0 = صفر
             else if (v < 0) cls.push('neg')

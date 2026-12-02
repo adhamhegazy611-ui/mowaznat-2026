@@ -482,7 +482,9 @@ label.zero { display: flex; gap: 8px; align-items: center; margin-top: 12px; fon
 .xe-clean { font-family:'Cairo', system-ui, 'Segoe UI', Tahoma, sans-serif !important; color:var(--ink); border-collapse:separate; border-spacing:0; background:#fff; border-radius:14px; box-shadow:var(--shadow); margin-inline:auto; }
 .xe-clean td { border:0; border-bottom:1px solid #edf1ee; padding:4px 12px; vertical-align:middle; white-space:normal; cursor:default; color:var(--ink); font-weight:500; }
 .xe-clean td .t { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; line-height:1.45; }
-.xe-clean td.n { text-align:end; font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
+.xe-clean td.n { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
+.xe-clean[dir=ltr] td.n { text-align:right; }
+.xe-clean td.n .v { direction:ltr; unicode-bidi:isolate; }
 .xe-clean td.n .v { display:inline-block; }
 .xe-clean td.fx { color:var(--brand-2); background:#f7fbf8; }
 .xe-clean td.neg .v { color:#b3261e; background:#fdecea; border-radius:7px; padding:2px 8px; font-weight:700; }
@@ -515,14 +517,13 @@ label.zero { display: flex; gap: 8px; align-items: center; margin-top: 12px; fon
 .xe .sv-hd { padding:8px 16px; }
 .xe-body:has(.xe-clean) { padding:14px 18px 60px; }
 .xe-clean { min-width:min(100%, 1200px); }
-.xe-clean td.sr { font-weight:900 !important; color:#123a22 !important; background:#d6e8dc !important; text-align:center !important; font-size:1.08em; border-inline-end:2px solid #b7d3c1; }
+.xe-clean td.sr { font-weight:900 !important; color:#123a22 !important; background:#d6e8dc !important; text-align:center !important; font-size:1.08em; }
 .xe-clean td.sr .v, .xe-clean td.sr .t { font-weight:800; }
 .xe-clean tr.k-grand td { background:var(--brand) !important; color:#fff !important; font-weight:900; font-size:1.12em; border-top:14px solid #fff; border-bottom:0; }
 .xe-clean tr.k-grand td .v { color:#fff !important; background:transparent !important; }
 .xe-clean tr.k-tot + tr.k-grand td, .xe-clean tr.k-grand + tr td { border-top:14px solid #fff; }
 /* حدود واضحة بين الخلايا (طلب أدهم) */
 .xe-clean td { border-bottom:1px solid #9fb4a6; border-inline-start:1px solid #9fb4a6; }
-.xe-clean tr td:first-child { border-inline-start:0; }
 .xe-clean tr.k-title td { border:0; }
 .xe-clean tr.k-head td { border-inline-start:1px solid rgba(255,255,255,.35); }
 .xe-clean tr.k-tot td, .xe-clean tr.k-grand td { border-inline-start-color:#9fbfac; }
