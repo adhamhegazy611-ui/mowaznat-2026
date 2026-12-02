@@ -1,6 +1,6 @@
 /* دخول مباشر من البوابة: الجلسة جاية في الرابط، بناخدها ونمسحها من شريط العنوان قبل أي حاجة */
 let SSO = (() => { try { const h = new URLSearchParams(location.hash.slice(1)), a = h.get("access_token"), r = h.get("refresh_token");
-  if (a && r) { history.replaceState(null, "", location.pathname + location.search); return {access_token: a, refresh_token: r}; } } catch (e) {} return null; })();
+  if (a && r) { history.replaceState(null, "", location.pathname + location.search); if (/^https:\/\/tasmemat\.vercel\.app(\/|$)/.test(document.referrer)) return {access_token: a, refresh_token: r}; } } catch (e) {} return null; })();
 
 const SB = "https://ceqbfxmeziwzjopbckqk.supabase.co";
 const KEY = "sb_publishable_UCwjZzeOG4MXMW3cU4RFFg_cvVhYMde";
