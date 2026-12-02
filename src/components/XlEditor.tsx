@@ -26,6 +26,78 @@ type Geo = {
   cols: number[]; colW: number[]; colLeft: number[]; cIdx: Map<number, number>
   frR: number; frC: number; total: number
   span: Map<number, { rs: number; cs: number }>; covered: Set<number>; mergeAt: Map<number, Box>
+  clean: boolean; kind: string[]; headTop: number; hdrH: number; rhW: number
+}
+function spans(sh: Workbook['sheets'][number], rows: number[], cols: number[], R: number, C: number) {
+  const span = new Map<number, { rs: number; cs: number }>(), covered = new Set<number>(), mergeAt = new Map<number, Box>()
+  const rs = new Set(rows), cs = new Set(cols)
+  for (const m of sh.merges) {
+    const vr: number[] = [], vc: number[] = []
+    for (let r = m.r1; r <= Math.min(m.r2, R); r++) if (rs.has(r)) vr.push(r)
+    for (let c = m.c1; c <= Math.min(m.c2, C); c++) if (cs.has(c)) vc.push(c)
+    if (!vr.length || !vc.length) continue
+    for (let r = m.r1; r <= Math.min(m.r2, R); r++) for (let c = m.c1; c <= Math.min(m.c2, C); c++) { const k = K(r, c); mergeAt.set(k, m); covered.add(k) }
+    const a = K(vr[0], vc[0]); covered.delete(a); span.set(a, { rs: vr.length, cs: vc.length })
+  }
+  return { span, covered, mergeAt }
+}
+const TOTAL = /إجمال|اجمال|الاجمالى|مجموع|total/i
+/** الشكل النضيف: من غير الصفوف والأعمدة الفاضية، ونعرف العنوان والهيدر والإجماليات */
+export function geometryClean(wb: Workbook, si: number, z: number): Geo {
+  const sh = wb.sheets[si]
+  const hidC = (c: number) => !!sh.cols.find((x) => c >= x.min && c <= x.max && x.hidden)
+  const byRow = new Map<number, { c: number; v: V; f: boolean }[]>(), usedC = new Set<number>()
+  for (const [k, cell] of sh.cells) {
+    const r = KR(k), c = KC(k)
+    if (sh.rows.get(r)?.hidden || hidC(c)) continue
+    if (cell.f == null && (cell.v == null || cell.v === '')) continue
+    if (typeof cell.v === 'string' && !cell.v.trim()) continue
+    if (cell.v === 0 || cell.v == null || cell.v === '') continue // الأصفار والمعادلات الفاضية مش بتخلّي العمود/الصف يظهر
+    usedC.add(c); const L = byRow.get(r); const it = { c, v: cell.v, f: cell.f != null }; if (L) L.push(it); else byRow.set(r, [it])
+  }
+  const rowsAll = [...byRow.keys()].sort((a, b) => a - b), cols = [...usedC].sort((a, b) => a - b)
+  const stat = (r: number) => { const L = byRow.get(r) ?? []; let n = 0, t = 0, tot = false; for (const x of L) { if (typeof x.v === 'number') { if (x.v !== 0) n++ } else if (typeof x.v === 'string' && x.v.trim()) { t++; if (TOTAL.test(x.v)) tot = true } } return { n, t, tot } }
+  // الهيدر: أول صف فيه 3 نصوص أو أكتر وبعده أرقام
+  let h = -1
+  for (let i = 0; i < Math.min(rowsAll.length, 40) && h < 0; i++) {
+    const st = stat(rowsAll[i]); if (st.t < 3 || st.n > 0) continue
+    for (let j = i + 1; j <= i + 4 && j < rowsAll.length; j++) if (stat(rowsAll[j]).n >= 2) { h = i; break }
+  }
+  let hEnd = h
+  while (h >= 0 && hEnd + 1 < rowsAll.length && hEnd - h < 2) { const st = stat(rowsAll[hEnd + 1]); if (st.n === 0 && st.t >= 2) hEnd++; else break }
+  const kind: string[] = rowsAll.map((r, i) => {
+    const st = stat(r)
+    if (h >= 0 && i < h) return 'title'
+    if (h >= 0 && i <= hEnd) return 'head'
+    if (st.tot && st.n > 0) return 'tot'
+    if (st.n === 0 && st.t >= 3) return 'head' // هيدر جدول تاني في نفس الشيت
+    if (st.n === 0 && st.t <= 2) return h < 0 && i < 5 ? 'title' : 'sec'
+    return 'data'
+  })
+  const H: Record<string, number> = { title: 40, head: 54, sec: 38, data: 44, tot: 46 }
+  const rows: number[] = [], rowH: number[] = [], rowTop: number[] = [], rIdx = new Map<number, number>()
+  let y = 0
+  rowsAll.forEach((r, i) => { const hh = Math.round((i === 0 && kind[i] === 'title' ? 52 : H[kind[i]]) * z); rIdx.set(r, i); rows.push(r); rowH.push(hh); rowTop.push(y); y += hh })
+  const { span, covered, mergeAt } = spans(sh, rows, cols, sh.maxR, sh.maxC)
+  // عرض العمود على قد اللي جواه
+  const colW: number[] = [], colLeft: number[] = [], cIdx = new Map<number, number>()
+  let x = 0
+  cols.forEach((c, j) => {
+    let mx = 4, txt = 0, num = 0
+    rowsAll.forEach((r, i) => {
+      if (kind[i] === 'title') return
+      const k = K(r, c); if (span.get(k) && span.get(k)!.cs > 1) return
+      const cell = sh.cells.get(k); if (!cell || cell.v == null) return
+      const t = shown(wb, cell).t
+      if (typeof cell.v === 'string') txt++; else num++
+      mx = Math.max(mx, kind[i] === 'head' ? Math.ceil(t.length / 2) : Math.min(t.length, 70))
+    })
+    const isTxt = txt > num
+    const w = Math.max(58, Math.min(isTxt ? 360 : 170, mx * (isTxt ? 7.4 : 8.6) + 30))
+    cIdx.set(c, j); colW.push(Math.round(w * z)); colLeft.push(x); x += Math.round(w * z)
+  })
+  const frR = h >= 0 && h < 25 ? hEnd + 1 : 0
+  return { rows, rowH, rowTop, rIdx, cols, colW, colLeft, cIdx, frR, frC: 0, total: y, span, covered, mergeAt, clean: true, kind, headTop: h >= 0 ? rowTop[h] : 0, hdrH: 0, rhW: 0 }
 }
 function geometry(wb: Workbook, si: number, z: number): Geo {
   const sh = wb.sheets[si]
@@ -37,16 +109,20 @@ function geometry(wb: Workbook, si: number, z: number): Geo {
   const cols: number[] = [], colW: number[] = [], colLeft: number[] = [], cIdx = new Map<number, number>()
   let x = 0
   for (let c = 1; c <= C; c++) { const w = colWidth(c); if (w <= 0) continue; cIdx.set(c, cols.length); cols.push(c); colW.push(w); colLeft.push(x); x += w }
-  const span = new Map<number, { rs: number; cs: number }>(), covered = new Set<number>(), mergeAt = new Map<number, Box>()
-  for (const m of sh.merges) {
-    const vr = rows.filter((r) => r >= m.r1 && r <= m.r2), vc = cols.filter((c) => c >= m.c1 && c <= m.c2)
-    if (!vr.length || !vc.length) continue
-    for (let r = m.r1; r <= Math.min(m.r2, R); r++) for (let c = m.c1; c <= Math.min(m.c2, C); c++) { const k = K(r, c); mergeAt.set(k, m); covered.add(k) }
-    const a = K(vr[0], vc[0]); covered.delete(a); span.set(a, { rs: vr.length, cs: vc.length })
-  }
+  const { span, covered, mergeAt } = spans(sh, rows, cols, R, C)
   let frR = 0; for (const r of rows) if (r <= sh.freeze.r) frR++
   let frC = 0; for (const c of cols) if (c <= sh.freeze.c) frC++
-  return { rows, rowH, rowTop, rIdx, cols, colW, colLeft, cIdx, frR, frC, total: y, span, covered, mergeAt }
+  return { rows, rowH, rowTop, rIdx, cols, colW, colLeft, cIdx, frR, frC, total: y, span, covered, mergeAt, clean: false, kind: [], headTop: 0, hdrH: HDR_H, rhW: RH_W }
+}
+
+/** لون التنسيق الشرطي → أحمر / أخضر / أصفر بتوع المنظومة */
+function toneOf(css?: string): string {
+  const m = css && /^#([0-9a-f]{6})$/i.exec(css); if (!m) return ''
+  const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255
+  if (r > g + 25 && r > b + 25) return g > 170 && r > 220 && b < 150 ? 'warn' : 'neg'
+  if (g > r + 15 && g > b + 15) return 'pos'
+  if (r > 200 && g > 180 && b < 140) return 'warn'
+  return ''
 }
 
 function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => void }) {
@@ -59,7 +135,11 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
   const [dirty, setDirty] = useState(false)
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null)
   const [saving, setSaving] = useState(false)
-  const [z, setZ] = useZoom('xe', 0.9)
+  const [mode, setModeS] = useState<'clean' | 'excel'>(() => { try { return localStorage.getItem('xe_mode') === 'excel' ? 'excel' : 'clean' } catch { return 'clean' } })
+  const setMode = (m: 'clean' | 'excel') => { setModeS(m); try { localStorage.setItem('xe_mode', m) } catch { /* */ } }
+  const clean = mode === 'clean'
+  const [zx, setZx] = useZoom('xe', 0.9), [zc, setZc] = useZoom('xec', 1)
+  const z = clean ? zc : zx, setZ = clean ? setZc : setZx
   const [win, setWin] = useState({ top: 0, h: 900, left: 0, w: 1600 })
   const undoS = useRef<Act[]>([]), redoS = useRef<Act[]>([])
   const clip = useRef<Clip | null>(null)
@@ -100,7 +180,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
     })()
     return () => { dead = true; urls.forEach((u) => URL.revokeObjectURL(u)) }
   }, [wb])
-  const geo = useMemo(() => (wb ? geometry(wb, si, z) : null), [wb, si, z, sh?.maxR, sh?.maxC]) // eslint-disable-line react-hooks/exhaustive-deps
+  const geo = useMemo(() => (wb ? (clean ? geometryClean(wb, si, z) : geometry(wb, si, z)) : null), [wb, si, z, clean, sh?.maxR, sh?.maxC, clean && ver]) // eslint-disable-line react-hooks/exhaustive-deps
   const cf = useMemo(() => (eng ? new CondFmt(eng.wb, si, eng) : null), [eng, si])
   useEffect(() => { cf?.reset() }, [ver, cf])
 
@@ -110,9 +190,11 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
     if (!sh) return
     const r = Math.max(1, sh.freeze.r + 1), c = Math.max(1, sh.freeze.c + 1); setSel({ r, c, r2: r, c2: c }); body.current?.scrollTo(0, 0)
     // أول مرة الشيت يفتح: نفس الزووم المحفوظ في الملف (زي Excel)
-    if (!zoomed.current.has(si)) { zoomed.current.add(si); if (sh.zoom && sh.zoom !== 100) setZ(Math.max(0.3, Math.min(2, sh.zoom / 100))) }
+    if (!zoomed.current.has(si)) { zoomed.current.add(si); if (sh.zoom && sh.zoom !== 100) setZx(Math.max(0.3, Math.min(2, sh.zoom / 100))) }
   }, [si, eng]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // الشكل النضيف: نبدأ من أول صف بيانات بعد الهيدر
+  useEffect(() => { if (geo?.clean && sh) { const i = Math.min(geo.rows.length - 1, geo.frR); const r = geo.rows[i] ?? 1, c = geo.cols[0] ?? 1; setSel({ r, c, r2: r, c2: c }) } }, [si, eng, clean]) // eslint-disable-line react-hooks/exhaustive-deps
   const onScroll = () => { const b = body.current; if (b) setWin({ top: b.scrollTop, h: b.clientHeight, left: Math.abs(b.scrollLeft), w: b.clientWidth }) }
   useEffect(() => { onScroll() }, [z, geo]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -129,7 +211,8 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
   const ensureVisible = (r: number, c: number) => {
     const b = body.current; if (!b || !geo) return
     const ri = geo.rIdx.get(r), ci = geo.cIdx.get(c); if (ri == null || ci == null) return
-    const frH = geo.frR ? geo.rowTop[geo.frR - 1] + geo.rowH[geo.frR - 1] : 0, frW = geo.frC ? geo.colLeft[geo.frC - 1] + geo.colW[geo.frC - 1] : 0
+    const frH = geo.frR ? geo.rowTop[geo.frR - 1] + geo.rowH[geo.frR - 1] - (geo.clean ? geo.headTop : 0) : 0, frW = geo.frC ? geo.colLeft[geo.frC - 1] + geo.colW[geo.frC - 1] : 0
+    const HDR_H = geo.hdrH, RH_W = geo.rhW
     if (ri >= geo.frR) {
       const top = geo.rowTop[ri] + HDR_H, bot = geo.rowTop[ri] + geo.rowH[ri] + HDR_H
       if (top - frH < b.scrollTop + HDR_H) b.scrollTop = top - (HDR_H + frH)
@@ -371,6 +454,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
 
   let grid: ReactNode = null
   if (wb && sh && geo && cf) {
+    const HDR_H = geo.hdrH, RH_W = geo.rhW, CL = geo.clean
     const frH = geo.frR ? geo.rowTop[geo.frR - 1] + geo.rowH[geo.frR - 1] : 0
     const viewTop = Math.max(0, win.top - HDR_H - frH + (geo.frR ? geo.rowTop[geo.frR] ?? 0 : 0))
     let i0 = geo.frR, i1 = geo.rows.length - 1
@@ -396,6 +480,22 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
     const renderRow = (i: number, frozen: boolean, last: number) => {
       const r = geo.rows[i]
       const tds: ReactNode[] = []
+      if (CL && geo.kind[i] === 'title') {
+        const parts: { c: number; t: string }[] = []
+        for (const c of geo.cols) { const cell = sh.cells.get(K(r, c)); if (cell && typeof cell.v === 'string' && cell.v.trim()) parts.push({ c, t: cell.v.replace(/ـ{2,}/g, '').trim() }) }
+        const c0 = parts[0]?.c ?? geo.cols[0]
+        const isAct = r === sel.r && parts.some((p) => p.c === sel.c)
+        return (
+          <tr key={r} className="k-title" style={{ height: geo.rowH[i] }}>
+            <td colSpan={geo.cols.length} data-r={r} data-c={c0} className={'k' + (isAct ? ' a' : '')} style={{ fontSize: (i === 0 ? 19 : 15) * z + 'px' }}
+              onMouseDown={(e) => onCellDown(e, r, isAct ? sel.c : c0)} onDoubleClick={() => startEdit('edit')}>
+              {isAct && ed && ed.from === 'cell'
+                ? <input ref={cellIn} className="xe-in" dir="auto" value={ed.text} onChange={(e) => setEd({ ...ed, text: e.target.value })} />
+                : <span className="ttl">{parts.map((p) => p.t).join('  ·  ')}</span>}
+            </td>
+          </tr>
+        )
+      }
       for (let j = 0; j < geo.cols.length; j++) {
         if (j >= geo.frC && j < j0) { if (j === geo.frC && j0 > geo.frC) tds.push(<td key="gl" className="gap" colSpan={j0 - geo.frC} />); continue }
         if (j > j1) { tds.push(<td key="gr" className="gap" colSpan={geo.cols.length - j1 - 1} />); break }
@@ -404,6 +504,40 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
         const sp = geo.span.get(k)
         const cell = sh.cells.get(k)
         const v = cell?.v ?? null
+        if (CL) {
+          const kd = geo.kind[i]
+          const st: CSSProperties = { fontSize: 13.5 * z + 'px' }
+          let txt = cell && v != null ? shown(wb, cell).t : ''
+          const cls: string[] = ['k']
+          if (typeof v === 'number') {
+            cls.push('n'); st.direction = 'ltr'
+            if (txt.startsWith('(') && v < 0) txt = '-' + txt.replace(/[()]/g, '')
+            if (v < 0 && !/[1-9١-٩]/.test(txt)) txt = txt.replace('-', '') // -0 = صفر
+            else if (v < 0) cls.push('neg')
+          } else if (isErr(v)) cls.push('err')
+          if (cell?.f != null && kd !== 'head') cls.push('fx')
+          // التنسيق الشرطي اللي في الإكسيل → ألوان المنظومة
+          const cfs = cf.style(r, c, v)
+          const hue = cfs && kd !== 'head' && kd !== 'title' ? toneOf(cfs.bg ?? cfs.color) : ''
+          if (hue && !cls.includes('neg')) cls.push(hue)
+          if (sp && sp.cs > 1 && typeof v !== 'number') st.textAlign = 'center'
+          if (frozen && kd === 'head') { st.position = 'sticky'; st.top = geo.rowTop[i] - geo.headTop; st.zIndex = 3 }
+          const rs = sp ? Math.min(sp.rs, last - i + 1) : 1
+          const inSel = inBox(box, r, c) || (sp && box.r1 <= r + sp.rs - 1 && box.r2 >= r && box.c1 <= c + sp.cs - 1 && box.c2 >= c)
+          const isAct = r === sel.r && c === sel.c
+          const cs = sp ? Math.min(sp.cs, j1 + 1 - j) : 1
+          if (inSel) cls.push('s'); if (isAct) cls.push('a')
+          tds.push(
+            <td key={c} data-r={r} data-c={c} rowSpan={rs > 1 ? rs : undefined} colSpan={cs > 1 ? cs : undefined} className={cls.join(' ')} style={st}
+              title={typeof v === 'string' && v.length > 40 ? v : cell?.f != null ? '= ' + cell.f : undefined}
+              onMouseDown={(e) => onCellDown(e, r, c)} onMouseEnter={() => onCellEnter(r, c)} onDoubleClick={() => startEdit('edit')}>
+              {isAct && ed && ed.from === 'cell'
+                ? <input ref={cellIn} className="xe-in" dir="auto" value={ed.text} onChange={(e) => setEd({ ...ed, text: e.target.value })} />
+                : typeof v === 'number' || isErr(v) ? <span className="v">{txt}</span> : <span className="t">{txt}</span>}
+            </td>,
+          )
+          continue
+        }
         const base: CS = cell ? xfCss(wb, cell.s) : (() => { const ci = sh.cols.find((x) => c >= x.min && c <= x.max), ri = sh.rows.get(r); const s = ri?.s ?? ci?.s; return s ? xfCss(wb, s) : {} })()
         const st: CSSProperties = { ...(base as CSSProperties) }
         // الزووم: بنكبّر الخط نفسه (مش CSS zoom) عشان التجميد يفضل مظبوط
@@ -459,6 +593,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
         )
       }
       const rowSel = r >= box.r1 && r <= box.r2
+      if (CL) return <tr key={r} className={'k-' + geo.kind[i] + (geo.kind[i] === 'data' && (i - geo.frR) % 2 ? ' odd' : '')} style={{ height: geo.rowH[i] }}>{tds}</tr>
       return (
         <tr key={r} style={{ height: geo.rowH[i] }}>
           <th className={'rh' + (rowSel ? ' on' : '')} style={frozen ? { top: HDR_H + geo.rowTop[i], zIndex: 6 } : undefined} onMouseDown={(e) => onHdrDown(e, 'r', r)}>{r}</th>
@@ -469,13 +604,13 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
     const bodyRows: ReactNode[] = []
     for (let i = 0; i < geo.frR; i++) bodyRows.push(renderRow(i, true, geo.frR - 1))
     const topGap = geo.rowTop[i0] - (geo.frR ? geo.rowTop[geo.frR] ?? 0 : 0)
-    if (topGap > 0) bodyRows.push(<tr key="gt" style={{ height: topGap }}><td colSpan={geo.cols.length + 1} className="gap" /></tr>)
+    if (topGap > 0) bodyRows.push(<tr key="gt" style={{ height: topGap }}><td colSpan={geo.cols.length + (CL ? 0 : 1)} className="gap" /></tr>)
     for (let i = i0; i <= i1; i++) bodyRows.push(renderRow(i, false, i1))
     const botGap = geo.total - (geo.rowTop[i1] + geo.rowH[i1])
-    if (botGap > 0) bodyRows.push(<tr key="gb" style={{ height: botGap }}><td colSpan={geo.cols.length + 1} className="gap" /></tr>)
+    if (botGap > 0) bodyRows.push(<tr key="gb" style={{ height: botGap }}><td colSpan={geo.cols.length + (CL ? 0 : 1)} className="gap" /></tr>)
     const ax = (a: Anchor) => { let j = geo.cIdx.get(a.c + 1); let off = a.co / 9525 * z; if (j == null) { j = geo.cols.findIndex((c) => c > a.c + 1); off = 0 } return j < 0 ? colsTotal : geo.colLeft[j] + off }
     const ay = (a: Anchor) => { let i = geo.rIdx.get(a.r + 1); let off = a.ro / 9525 * z; if (i == null) { i = geo.rows.findIndex((r) => r > a.r + 1); off = 0 } return i < 0 ? geo.total : geo.rowTop[i] + off }
-    const pics = sh.pics.map((p, n) => {
+    const pics = CL ? [] : sh.pics.map((p, n) => {
       const u = imgs.get(p.path); if (!u) return null
       const x1 = ax(p.from), y1 = ay(p.from)
       const w = p.to ? ax(p.to) - x1 : (p.cx ?? 0) / 9525 * z, h = p.to ? ay(p.to) - y1 : (p.cy ?? 0) / 9525 * z
@@ -485,14 +620,14 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
     grid = (
       <>
       {pics}
-      <table className="xe-t" dir={sh.rtl ? 'rtl' : 'ltr'} style={{ width: RH_W + colsTotal, fontSize: 14.67 * z }}>
-        <colgroup><col style={{ width: RH_W }} />{geo.colW.map((w, j) => <col key={j} style={{ width: w }} />)}</colgroup>
-        <thead>
+      <table className={CL ? 'xe-t xe-clean' : 'xe-t'} dir={sh.rtl ? 'rtl' : 'ltr'} style={{ width: RH_W + colsTotal, fontSize: 14.67 * z }}>
+        <colgroup>{!CL && <col style={{ width: RH_W }} />}{geo.colW.map((w, j) => <col key={j} style={{ width: w }} />)}</colgroup>
+        {!CL && <thead>
           <tr style={{ height: HDR_H }}>
             <th className="corner" onMouseDown={(e) => { e.preventDefault(); setSel({ r: 1, c: 1, r2: Math.max(sh.maxR, 1), c2: Math.max(sh.maxC, 1) }) }} />
             {geo.cols.map((c, j) => <th key={c} className={'ch' + (c >= box.c1 && c <= box.c2 ? ' on' : '')} style={j < geo.frC ? { [sh.rtl ? 'right' : 'left']: RH_W + geo.colLeft[j], zIndex: 8 } : undefined} onMouseDown={(e) => onHdrDown(e, 'c', c)}>{colName(c)}</th>)}
           </tr>
-        </thead>
+        </thead>}
         <tbody>{bodyRows}</tbody>
       </table>
       </>
@@ -512,6 +647,10 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
           <span className="file-link xls" style={{ pointerEvents: 'none' }}><span className="fi">XLS</span>{name || 'شيت الموازنة'}</span>
           <span className="sv-ro" style={{ background: dirty ? '#fff4e0' : '#e8f4ec', color: dirty ? '#9a5b00' : '#1d7a45' }}>{dirty ? '✏️ فيه تعديلات ماتحفظتش' : '✏️ تعديل'}</span>
           <div style={{ display: 'flex', gap: 6, marginInlineStart: 'auto', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="xe-seg" role="group">
+              <button type="button" className={clean ? 'on' : ''} onClick={() => setMode('clean')}>✨ شكل المنظومة</button>
+              <button type="button" className={!clean ? 'on' : ''} onClick={() => setMode('excel')}>📗 شكل Excel</button>
+            </div>
             <button type="button" className="btn small" onClick={undo} disabled={!undoS.current.length} title="تراجع (Ctrl+Z)">↶</button>
             <button type="button" className="btn small" onClick={redo} disabled={!redoS.current.length} title="إعادة (Ctrl+Y)">↷</button>
             <ZoomBar z={z} set={setZ} />
