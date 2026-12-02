@@ -74,10 +74,10 @@ export function geometryClean(wb: Workbook, si: number, z: number): Geo {
     if (st.n === 0 && st.t <= 2) return h < 0 && i < 5 ? 'title' : 'sec'
     return 'data'
   })
-  const H: Record<string, number> = { title: 40, head: 54, sec: 38, data: 44, tot: 46 }
+  const H: Record<string, number> = { title: 34, head: 58, sec: 42, data: 50, tot: 52 }
   const rows: number[] = [], rowH: number[] = [], rowTop: number[] = [], rIdx = new Map<number, number>()
   let y = 0
-  rowsAll.forEach((r, i) => { const hh = Math.round((i === 0 && kind[i] === 'title' ? 52 : H[kind[i]]) * z); rIdx.set(r, i); rows.push(r); rowH.push(hh); rowTop.push(y); y += hh })
+  rowsAll.forEach((r, i) => { const hh = Math.round((i === 0 && kind[i] === 'title' ? 50 : H[kind[i]]) * z); rIdx.set(r, i); rows.push(r); rowH.push(hh); rowTop.push(y); y += hh })
   const { span, covered, mergeAt } = spans(sh, rows, cols, sh.maxR, sh.maxC)
   // عرض العمود على قد اللي جواه
   const colW: number[] = [], colLeft: number[] = [], cIdx = new Map<number, number>()
@@ -93,7 +93,7 @@ export function geometryClean(wb: Workbook, si: number, z: number): Geo {
       mx = Math.max(mx, kind[i] === 'head' ? Math.ceil(t.length / 2) : Math.min(t.length, 70))
     })
     const isTxt = txt > num
-    const w = Math.max(58, Math.min(isTxt ? 360 : 170, mx * (isTxt ? 7.4 : 8.6) + 30))
+    const w = Math.max(64, Math.min(isTxt ? 420 : 200, mx * (isTxt ? 8.2 : 9.6) + 34))
     cIdx.set(c, j); colW.push(Math.round(w * z)); colLeft.push(x); x += Math.round(w * z)
   })
   const frR = h >= 0 && h < 25 ? hEnd + 1 : 0
@@ -487,7 +487,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
         const isAct = r === sel.r && parts.some((p) => p.c === sel.c)
         return (
           <tr key={r} className="k-title" style={{ height: geo.rowH[i] }}>
-            <td colSpan={geo.cols.length} data-r={r} data-c={c0} className={'k' + (isAct ? ' a' : '')} style={{ fontSize: (i === 0 ? 19 : 15) * z + 'px' }}
+            <td colSpan={geo.cols.length} data-r={r} data-c={c0} className={'k' + (isAct ? ' a' : '')} style={{ fontSize: (i === 0 ? 22 : 15.5) * z + 'px' }}
               onMouseDown={(e) => onCellDown(e, r, isAct ? sel.c : c0)} onDoubleClick={() => startEdit('edit')}>
               {isAct && ed && ed.from === 'cell'
                 ? <input ref={cellIn} className="xe-in" dir="auto" value={ed.text} onChange={(e) => setEd({ ...ed, text: e.target.value })} />
@@ -506,7 +506,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
         const v = cell?.v ?? null
         if (CL) {
           const kd = geo.kind[i]
-          const st: CSSProperties = { fontSize: 13.5 * z + 'px' }
+          const st: CSSProperties = { fontSize: 15 * z + 'px' }
           let txt = cell && v != null ? shown(wb, cell).t : ''
           const cls: string[] = ['k']
           if (typeof v === 'number') {
@@ -641,8 +641,8 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
   const sel1 = active?.ext ? '🔗 المعادلة دي بتاخد من ملف تاني — قيمتها مش هتتغير هنا' : active?.part || active?.ft === 'array' ? '{ } معادلة مصفوفة' : ''
 
   return (
-    <div className="sv-back" onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}>
-      <div className="sv xe" style={{ width: 'min(1700px,100%)', height: '97vh' }} ref={root} tabIndex={0} onKeyDown={onKey}>
+    <div className="sv-back xe-back">
+      <div className="sv xe" ref={root} tabIndex={0} onKeyDown={onKey}>
         <div className="sv-hd" style={{ flexWrap: 'wrap', gap: 8 }}>
           <span className="file-link xls" style={{ pointerEvents: 'none' }}><span className="fi">XLS</span>{name || 'شيت الموازنة'}</span>
           <span className="sv-ro" style={{ background: dirty ? '#fff4e0' : '#e8f4ec', color: dirty ? '#9a5b00' : '#1d7a45' }}>{dirty ? '✏️ فيه تعديلات ماتحفظتش' : '✏️ تعديل'}</span>

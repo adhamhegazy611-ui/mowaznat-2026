@@ -508,3 +508,9 @@ label.zero { display: flex; gap: 8px; align-items: center; margin-top: 12px; fon
 .xe-clean tr.k-title .ttl { position:sticky; inset-inline-start:22px; display:inline-block; }
 .xe-clean tr.k-title + tr.k-head td, .xe-clean tr.k-title + tr.k-data td { border-top:0; }
 .xe-body:has(.xe-clean) .xe-zoom { width:auto; min-width:max-content; }
+/* المحرر بياخد الشاشة كلها */
+.sv-back.xe-back { padding:0; background:var(--bg); }
+.sv.xe { width:100vw; height:100vh; height:100dvh; border-radius:0; box-shadow:none; }
+.xe .sv-hd { padding:8px 16px; }
+.xe-body:has(.xe-clean) { padding:14px 18px 60px; }
+.xe-clean { min-width:min(100%, 1200px); }
