@@ -520,3 +520,9 @@ label.zero { display: flex; gap: 8px; align-items: center; margin-top: 12px; fon
 .xe-clean tr.k-grand td { background:var(--brand) !important; color:#fff !important; font-weight:900; font-size:1.12em; border-top:14px solid #fff; border-bottom:0; }
 .xe-clean tr.k-grand td .v { color:#fff !important; background:transparent !important; }
 .xe-clean tr.k-tot + tr.k-grand td, .xe-clean tr.k-grand + tr td { border-top:14px solid #fff; }
+/* حدود واضحة بين الخلايا (طلب أدهم) */
+.xe-clean td { border-bottom:1px solid #9fb4a6; border-inline-start:1px solid #9fb4a6; }
+.xe-clean tr td:first-child { border-inline-start:0; }
+.xe-clean tr.k-title td { border:0; }
+.xe-clean tr.k-head td { border-inline-start:1px solid rgba(255,255,255,.35); }
+.xe-clean tr.k-tot td, .xe-clean tr.k-grand td { border-inline-start-color:#9fbfac; }
