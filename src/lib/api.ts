@@ -427,7 +427,8 @@ let SSO: { access_token: string; refresh_token: string } | null = (() => {
     const a = h.get('access_token'), r = h.get('refresh_token')
     if (a && r) {
       history.replaceState(null, '', window.location.pathname + window.location.search)
-      return { access_token: a, refresh_token: r }
+      // الدخول الموحّد بيتقبل من البوابة بس (عشان محدش يبعت لينك يدخّل حد على حساب غير حسابه)
+      if (/^https:\/\/tasmemat\.vercel\.app(\/|$)/.test(document.referrer)) return { access_token: a, refresh_token: r }
     }
   } catch { /* ignore */ }
   return null
