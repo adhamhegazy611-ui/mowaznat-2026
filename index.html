@@ -1363,6 +1363,8 @@ const SB_KEY = 'sb_publishable_YWBHuhE3Eb3Qs9VkOP1jEA_335B_9SB';
 const DOM = '@mo2ysaat.app';
 const sb = supabase.createClient(SB_URL, SB_KEY);
 const $ = (id) => document.getElementById(id);
+// سبينر + نص (النص بيتكتب كنص عادي مش HTML، عشان أسامي الملفات والمشاريع)
+const spinTo = (el, t) => { el.innerHTML = '<span class="spin"></span> '; el.append(String(t)); };
 const say = (el, ok, t) => { el.innerHTML = t ? `<div class="msg ${ok ? 'ok' : 'bad'}"></div>` : ''; if (t) el.firstChild.textContent = t; };
 
 function tab(up) {
@@ -5427,10 +5429,10 @@ async function qtBatch(files, forced) {
   for (const r of rows) {
     r.qv.innerHTML = '<span class="spin"></span> بيرفع…';
     const path0 = p.id + '/' + Date.now() + '-' + (r.f.name.replace(/[^\w.\-]+/g, '_').replace(/^_+/, '') || 'drawing.dwg');
-    const up = await qtUpload(path0, r.f, (t) => { r.qv.innerHTML = '<span class="spin"></span> ' + t; });
+    const up = await qtUpload(path0, r.f, (t) => spinTo(r.qv, t));
     if (up.error) { r.qv.textContent = '⚠️ تعذّر رفع الملف: ' + up.error.message; r.busy = false; r.inc.checked = false; refresh(); continue; }
     r.path = up.path; r.qv.innerHTML = '<span class="spin"></span> بيقرا اللوحة…';
-    const j = await qtAnalyze(r.path, r.f.size, (t) => { r.qv.innerHTML = '<span class="spin"></span> ' + t; });
+    const j = await qtAnalyze(r.path, r.f.size, (t) => spinTo(r.qv, t));
     r.busy = false;
     if (!j || !j.groups) { r.qv.textContent = '⚠️ ' + ((j && j.error) || 'تعذّر قراءة اللوحة'); await qtRm([r.path]); r.path = null; r.inc.checked = false; refresh(); continue; }
     qtCF(j); r.j = j;
@@ -5443,7 +5445,7 @@ async function qtBatch(files, forced) {
     saveB.disabled = true; let n = 0;
     for (const r of rows) {
       if (r.saved || !r.inc.checked || !(r.q > 0)) continue;
-      fst.innerHTML = '<span class="spin"></span> بيحفظ ' + r.f.name + '…';
+      spinTo(fst, 'بيحفظ ' + r.f.name + '…');
       const row = await qtSave(r.it.value.trim(), r.f.name, r.path, r.j, r.au, r.q);
       if (row) { r.saved = true; n++; r.qv.textContent = '✅ اتحفظت'; QT.flash = row.id; }
     }
@@ -6184,7 +6186,7 @@ async function mzBulk() {
       for (const r of rows) {
         for (const id of r.chosen) {
           const p = P.find((x) => x.id === id);
-          r.st.innerHTML = '<span class="spin"></span> بيرفع لـ ' + lab(p) + '…';
+          spinTo(r.st, 'بيرفع لـ ' + lab(p) + '…');
           const ext = (r.f.name.match(/\.(xlsx|xlsm|xls|xlsb|csv)$/i) || [0, 'xlsx'])[1].toLowerCase(), path = id + '/' + Date.now() + '.' + ext;
           const up = await sb.storage.from('mz').upload(path, r.f, { contentType: r.f.type || 'application/octet-stream' });
           if (up.error) { bad++; r.st.textContent = '⚠️ تعذّر الرفع لـ ' + lab(p) + ': ' + up.error.message; continue; }
