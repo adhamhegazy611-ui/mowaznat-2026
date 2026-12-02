@@ -26,7 +26,7 @@ type Geo = {
   cols: number[]; colW: number[]; colLeft: number[]; cIdx: Map<number, number>
   frR: number; frC: number; total: number
   span: Map<number, { rs: number; cs: number }>; covered: Set<number>; mergeAt: Map<number, Box>
-  clean: boolean; kind: string[]; headTop: number; hdrH: number; rhW: number
+  clean: boolean; kind: string[]; headTop: number; hdrH: number; rhW: number; serial?: Set<number>
 }
 function spans(sh: Workbook['sheets'][number], rows: number[], cols: number[], R: number, C: number) {
   const span = new Map<number, { rs: number; cs: number }>(), covered = new Set<number>(), mergeAt = new Map<number, Box>()
@@ -97,7 +97,15 @@ export function geometryClean(wb: Workbook, si: number, z: number): Geo {
     cIdx.set(c, j); colW.push(Math.round(w * z)); colLeft.push(x); x += Math.round(w * z)
   })
   const frR = h >= 0 && h < 25 ? hEnd + 1 : 0
-  return { rows, rowH, rowTop, rIdx, cols, colW, colLeft, cIdx, frR, frC: 0, total: y, span, covered, mergeAt, clean: true, kind, headTop: h >= 0 ? rowTop[h] : 0, hdrH: 0, rhW: 0 }
+  // عمود المسلسل (م): اسمه في الهيدر «م/مسلسل» أو أول عمود أرقامه صغيرة صحيحة
+  const serial = new Set<number>()
+  cols.forEach((c, j) => {
+    const hd = rowsAll.some((r, i) => kind[i] === 'head' && /^\s*(م|م\.|مسلسل|ت|#)\s*$/.test(String(sh.cells.get(K(r, c))?.v ?? '')))
+    let ints = 0, other = 0
+    rowsAll.forEach((r, i) => { if (kind[i] !== 'data' && kind[i] !== 'tot') return; const v = sh.cells.get(K(r, c))?.v; if (v == null || v === '') return; if (typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 1000) ints++; else other++ })
+    if (hd || (j === 0 && ints >= 2 && other === 0)) serial.add(c)
+  })
+  return { rows, rowH, rowTop, rIdx, cols, colW, colLeft, cIdx, frR, frC: 0, total: y, span, covered, mergeAt, clean: true, kind, headTop: h >= 0 ? rowTop[h] : 0, hdrH: 0, rhW: 0, serial }
 }
 function geometry(wb: Workbook, si: number, z: number): Geo {
   const sh = wb.sheets[si]
@@ -516,6 +524,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
             else if (v < 0) cls.push('neg')
           } else if (isErr(v)) cls.push('err')
           if (cell?.f != null && kd !== 'head') cls.push('fx')
+          if (geo.serial?.has(c) && kd !== 'head') cls.push('sr')
           // التنسيق الشرطي اللي في الإكسيل → ألوان المنظومة
           const cfs = cf.style(r, c, v)
           const hue = cfs && kd !== 'head' && kd !== 'title' ? toneOf(cfs.bg ?? cfs.color) : ''

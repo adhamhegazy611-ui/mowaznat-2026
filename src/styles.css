@@ -514,3 +514,5 @@ label.zero { display: flex; gap: 8px; align-items: center; margin-top: 12px; fon
 .xe .sv-hd { padding:8px 16px; }
 .xe-body:has(.xe-clean) { padding:14px 18px 60px; }
 .xe-clean { min-width:min(100%, 1200px); }
+.xe-clean td.sr { font-weight:900 !important; color:#123a22 !important; background:#d6e8dc !important; text-align:center !important; font-size:1.08em; border-inline-end:2px solid #b7d3c1; }
+.xe-clean td.sr .v, .xe-clean td.sr .t { font-weight:800; }
