@@ -527,3 +527,6 @@ label.zero { display: flex; gap: 8px; align-items: center; margin-top: 12px; fon
 .xe-clean tr.k-title td { border:0; }
 .xe-clean tr.k-head td { border-inline-start:1px solid rgba(255,255,255,.35); }
 .xe-clean tr.k-tot td, .xe-clean tr.k-grand td { border-inline-start-color:#9fbfac; }
+/* صف الإجمالي أغمق عشان يتميّز (طلب أدهم) */
+.xe-clean tr.k-tot td { background:#bcd8c5 !important; color:#0d3a20 !important; font-weight:900; }
+.xe-clean tr.k-tot td.fx { background:#bcd8c5 !important; color:#0d3a20 !important; }
