@@ -530,3 +530,21 @@ label.zero { display: flex; gap: 8px; align-items: center; margin-top: 12px; fon
 /* صف الإجمالي أغمق عشان يتميّز (طلب أدهم) */
 .xe-clean tr.k-tot td { background:#bcd8c5 !important; color:#0d3a20 !important; font-weight:900; }
 .xe-clean tr.k-tot td.fx { background:#bcd8c5 !important; color:#0d3a20 !important; }
+
+/* تفاصيل التحديث من Drive: اللي اتضاف واللي اتعدل */
+.sc-run { padding: 4px 0 14px; }
+.sc-run + .sc-run { border-top: 2px solid var(--line); padding-top: 14px; }
+.sc-when { font-weight: 800; color: var(--ink-2); margin-bottom: 8px; }
+.sc-block h4 { margin: 10px 0 8px; font-size: 15px; }
+.sc-new { margin: 0; padding-inline-start: 20px; line-height: 1.9; }
+.sc-proj { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
+.sc-name { font-weight: 800; margin-bottom: 6px; }
+.sc-name span { font-weight: 500; color: var(--ink-3); }
+.sc-tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.sc-tbl th { text-align: start; width: 170px; color: var(--ink-2); font-weight: 700; padding: 4px 6px; vertical-align: top; }
+.sc-tbl td { padding: 4px 6px; vertical-align: top; white-space: pre-wrap; }
+.sc-old { color: #b42318; text-decoration: line-through; text-decoration-color: rgba(180,35,24,.5); }
+.sc-newv { color: #0d6b34; font-weight: 700; }
+.sc-arrow { color: var(--ink-3); width: 18px; text-align: center; }
+.sc-empty { color: var(--ink-3); font-style: normal; }
+.sc-note { color: var(--ink-2); margin: 4px 0; }

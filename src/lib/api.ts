@@ -63,6 +63,8 @@ export interface Api {
 
   /** التحديث من شيت «موقف المشاريع» على Google Drive (بيحصل لوحده كل يوم، وده للتحديث الفوري) */
   lastSync(): Promise<SyncEntry | null>
+  /** آخر تحديثات من Drive (بالتفاصيل) */
+  syncHistory(n: number): Promise<SyncEntry[]>
   driveSync(): Promise<SyncEntry>
 
   /** شيت الموازنة كملف على الموقع: رفع / لينك فتح / حذف */
@@ -73,7 +75,9 @@ export interface Api {
   saveSheetFile(path: string, data: Uint8Array): Promise<void>
 }
 
-export interface SyncEntry { at: string; ok: boolean; summary: string }
+export interface SyncChange { n: string; s: string; f: [string, unknown, unknown][]; col?: string[]; ord?: [number, number] }
+export interface SyncStats { updated?: number; inserted?: number; changes?: SyncChange[]; added?: { n: string; s: string; b: string }[]; new?: string[] }
+export interface SyncEntry { at: string; ok: boolean; summary: string; stats?: SyncStats | null }
 const SYNC_API = 'https://mo2ysaaat.vercel.app/api/sync?site=mz'
 
 // ------------------------------------------------------------------
@@ -210,8 +214,11 @@ function supabaseApi(sb: SupabaseClient): Api {
       if (rows.length) must(await sb.from('mz_aliases').upsert(rows, { onConflict: 'alias' }))
     },
     async lastSync() {
-      const rows = must(await sb.from('sync_log').select('at, ok, summary').eq('site', 'mz').order('at', { ascending: false }).limit(1)) as SyncEntry[]
+      const rows = must(await sb.from('sync_log').select('at, ok, summary, stats').eq('site', 'mz').order('at', { ascending: false }).limit(1)) as SyncEntry[]
       return rows[0] ?? null
+    },
+    async syncHistory(n) {
+      return must(await sb.from('sync_log').select('at, ok, summary, stats').eq('site', 'mz').eq('ok', true).order('at', { ascending: false }).limit(n)) as SyncEntry[]
     },
     async driveSync() {
       const { data } = await sb.auth.getSession()
@@ -219,7 +226,7 @@ function supabaseApi(sb: SupabaseClient): Api {
       const j = await r.json().catch(() => ({}))
       const x = j.mz ?? {}
       if (!r.ok || !x.ok) throw new Error(x.error || j.error || 'HTTP ' + r.status)
-      return { at: new Date().toISOString(), ok: true, summary: x.summary as string }
+      return { at: new Date().toISOString(), ok: true, summary: x.summary as string, stats: (x.stats ?? null) as SyncStats | null }
     },
     async uploadSheet(projectId, file) {
       const ext = (file.name.match(/\.(xlsx|xlsm|xls|xlsb|csv|pdf)$/i)?.[1] ?? 'xlsx').toLowerCase()
@@ -412,6 +419,7 @@ function demoApi(): Api {
       save()
     },
     async lastSync() { return null },
+    async syncHistory() { return [] },
     async driveSync() { return { at: new Date().toISOString(), ok: true, summary: 'تجربة' } },
     async uploadSheet() { throw new Error('رفع الشيتات مش متاح في الوضع التجريبي') },
     async sheetUrl() { throw new Error('مش متاح في الوضع التجريبي') },
