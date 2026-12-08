@@ -19,6 +19,8 @@ interface Props {
   reload: () => void
   onBack: () => void
   onOpen: (id: number) => void
+  /** جوه صفحة التابات: من غير أزرار التنقل (القائمة على الجنب) */
+  embedded?: boolean
 }
 
 const STAGES: { key: keyof Project; label: string; who: keyof Project; whoLabel: string; date: keyof Project }[] = [
@@ -32,7 +34,7 @@ const markText = (m: Mark) => (m === '✓' ? 'خلصت' : m === '✗' ? 'لسه'
 const dash = (v: unknown) => (v == null || v === '' ? <span className="pp-empty">—</span> : String(v))
 
 /** صفحة المشروع: كل حاجة عن مشروع واحد في مكان واحد (لينكها #p/رقم المشروع) */
-export default function ProjectPage({ project: p, projects, reviewers, canEdit, isAdmin, toast, reload, onBack, onOpen }: Props) {
+export default function ProjectPage({ project: p, projects, reviewers, canEdit, isAdmin, toast, reload, onBack, onOpen, embedded }: Props) {
   const [editing, setEditing] = useState(false)
   const [hist, setHist] = useState<HistoryEntry[] | null>(null)
   const [jump, setJump] = useState('')
@@ -40,8 +42,8 @@ export default function ProjectPage({ project: p, projects, reviewers, canEdit, 
   useEffect(() => {
     setHist(null)
     if (canEdit) api.listHistory(p.id).then(setHist).catch(() => setHist([]))
-    window.scrollTo(0, 0)
-  }, [p.id, canEdit, p.updated_at])
+    if (!embedded || window.innerWidth < 900) window.scrollTo(0, 0)
+  }, [p.id, canEdit, p.updated_at, embedded])
 
   const idx = projects.findIndex((x) => x.id === p.id)
   const prev = idx > 0 ? projects[idx - 1] : null
@@ -64,6 +66,9 @@ export default function ProjectPage({ project: p, projects, reviewers, canEdit, 
 
   return (
     <div className="pp">
+      {embedded ? (
+        <div className="pp-nav pp-nav-m"><button className="btn" onClick={onBack}>→ كل المشاريع</button></div>
+      ) : (
       <div className="pp-nav">
         <button className="btn" onClick={onBack}>→ كل المشاريع</button>
         <div className="pp-steps">
@@ -75,6 +80,7 @@ export default function ProjectPage({ project: p, projects, reviewers, canEdit, 
           <datalist id="pp-names">{projects.map((x) => <option key={x.id} value={x.name} />)}</datalist>
         </div>
       </div>
+      )}
 
       <div className="pp-head" style={rowColor ? { borderRightColor: COLOR_HEX[rowColor] } : undefined}>
         <div className="pp-title">

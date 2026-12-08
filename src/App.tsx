@@ -4,6 +4,7 @@ import type { Project, Reviewer } from './lib/types'
 import Login from './components/Login'
 import ProjectsPage from './components/ProjectsPage'
 import ProjectPage from './components/ProjectPage'
+import ProjectsTabs from './components/ProjectsTabs'
 import SummaryPage from './components/SummaryPage'
 import AdminPage from './components/AdminPage'
 import HistoryList from './components/HistoryList'
@@ -31,6 +32,9 @@ export default function App() {
   const [page, setPage] = useState<Page>(pageFromHash)
   const [pid, setPid] = useState<number | null>(pidFromHash)
   const listScroll = useRef(0)
+  // شكل صفحة المشاريع: تابات (كل مشروع تاب) أو الجدول الكامل — بيتفتكر على الجهاز
+  const [pv, setPvState] = useState<'tabs' | 'table'>(() => { try { return localStorage.getItem('mz-pv') === 'table' ? 'table' : 'tabs' } catch { return 'tabs' } })
+  const setPv = (v: 'tabs' | 'table') => { setPvState(v); try { localStorage.setItem('mz-pv', v) } catch { /* */ } }
   const [projects, setProjects] = useState<Project[] | null>(null)
   const [reviewers, setReviewers] = useState<Reviewer[]>([])
   const [history, setHistory] = useState<HistoryEntry[] | null>(null)
@@ -220,6 +224,18 @@ export default function App() {
           </>
         ) : page === 'admin' && isAdmin ? (
           <AdminPage reviewers={reviewers} projects={projects} reloadReviewers={loadReviewers} reloadProjects={loadProjects} toast={toast} me={session.userId} />
+        ) : pv === 'tabs' ? (
+          <ProjectsTabs
+            projects={projects}
+            reviewers={reviewers}
+            canEdit={canEdit}
+            isAdmin={isAdmin}
+            toast={toast}
+            reload={loadProjects}
+            selectedId={pid}
+            defaultBattalion={session.battalions?.[0] ?? null}
+            onTable={() => { setPv('table'); window.location.hash = 'projects' }}
+          />
         ) : (
           <>
           {pid != null && (() => {
@@ -250,6 +266,7 @@ export default function App() {
             toast={toast}
             reload={loadProjects}
             defaultBattalion={session.battalions?.[0] ?? null}
+            onTabs={() => setPv('tabs')}
           />
           </div>
           </>
