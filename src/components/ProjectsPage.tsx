@@ -201,7 +201,7 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
         if (c.key === 'name')
           return (
             <>
-              {v as string}
+              <a className="pname" href={'#p/' + p.id} title="افتح صفحة المشروع" onClick={(e) => e.stopPropagation()}>{v as string}</a>
               {p.sector && hidden.includes('sector') && <span className="sector">{p.sector}</span>}
             </>
           )

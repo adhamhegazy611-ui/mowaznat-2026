@@ -3,6 +3,7 @@ import { api, DEMO, type Session } from './lib/api'
 import type { Project, Reviewer } from './lib/types'
 import Login from './components/Login'
 import ProjectsPage from './components/ProjectsPage'
+import ProjectPage from './components/ProjectPage'
 import SummaryPage from './components/SummaryPage'
 import AdminPage from './components/AdminPage'
 import HistoryList from './components/HistoryList'
@@ -19,10 +20,17 @@ const pageFromHash = (): Page => {
   const h = window.location.hash.replace('#', '') as Page
   return ['projects', 'summary', 'history', 'admin'].includes(h) ? h : 'projects'
 }
+/** صفحة مشروع: #p/رقم المشروع */
+const pidFromHash = (): number | null => {
+  const m = window.location.hash.match(/^#p\/(\d+)/)
+  return m ? +m[1] : null
+}
 
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [page, setPage] = useState<Page>(pageFromHash)
+  const [pid, setPid] = useState<number | null>(pidFromHash)
+  const listScroll = useRef(0)
   const [projects, setProjects] = useState<Project[] | null>(null)
   const [reviewers, setReviewers] = useState<Reviewer[]>([])
   const [history, setHistory] = useState<HistoryEntry[] | null>(null)
@@ -99,7 +107,15 @@ export default function App() {
   }, [session, projects, toast])
 
   useEffect(() => {
-    const h = () => setPage(pageFromHash())
+    const h = () => {
+      const id = pidFromHash()
+      setPid((old) => {
+        if (old == null && id != null) listScroll.current = window.scrollY
+        if (old != null && id == null) setTimeout(() => window.scrollTo(0, listScroll.current), 0)
+        return id
+      })
+      setPage(pageFromHash())
+    }
     window.addEventListener('hashchange', h)
     return () => window.removeEventListener('hashchange', h)
   }, [])
@@ -205,6 +221,24 @@ export default function App() {
         ) : page === 'admin' && isAdmin ? (
           <AdminPage reviewers={reviewers} projects={projects} reloadReviewers={loadReviewers} reloadProjects={loadProjects} toast={toast} me={session.userId} />
         ) : (
+          <>
+          {pid != null && (() => {
+            const pr = projects.find((x) => x.id === pid)
+            return pr ? (
+              <ProjectPage
+                project={pr}
+                projects={projects}
+                reviewers={reviewers}
+                canEdit={canEdit}
+                isAdmin={isAdmin}
+                toast={toast}
+                reload={loadProjects}
+                onBack={() => { window.location.hash = 'projects' }}
+                onOpen={(id) => { window.location.hash = 'p/' + id }}
+              />
+            ) : <div className="card empty">المشروع ده مش موجود (أو مالكش صلاحية تشوفه). <button className="btn" onClick={() => { window.location.hash = 'projects' }}>رجوع للمشاريع</button></div>
+          })()}
+          <div hidden={pid != null}>
           <ProjectsPage
             key={preset.n}
             initialFilters={preset.filters}
@@ -217,6 +251,8 @@ export default function App() {
             reload={loadProjects}
             defaultBattalion={session.battalions?.[0] ?? null}
           />
+          </div>
+          </>
         )}
       </main>
       {toastMsg && <div className="toast">{toastMsg}</div>}
