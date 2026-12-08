@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { COLUMNS, cellBg, emptyProject, type Column, type FieldKey } from '../lib/columns'
+import { COLUMNS, COLOR_LIGHT, emptyProject, type Column, type FieldKey } from '../lib/columns'
 import type { Mark, Project, Reviewer } from '../lib/types'
 import { BLANK, QUICK_LABEL, quickPass, type QuickKey, computeTotals, copyText, displayValue, fmtDate, fmtNum, loadPref, normalize, savePref } from '../lib/util'
 import { isUrl, fileKind } from '../lib/files'
@@ -42,6 +42,9 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
   // حسابات الكتايب (عرض بس): من غير أعمدة المقايسات المتوقفة واللي تم تسليمها
   const RO_HIDE = canEdit ? [] : ['stopped_count', 'delivered_count']
   const visible = COLUMNS.filter((c) => !hidden.includes(c.key) && !RO_HIDE.includes(c.key))
+  // لو عمود «ك» ظاهر: المشاريع بتتقسم مجموعات (عنوان لكل كتيبة) بدل الخانة المدموجة على الجنب
+  const grouped = visible.some((c) => c.key === 'battalion')
+  const cols = grouped ? visible.filter((c) => c.key !== 'battalion') : visible
 
   // رقم «م» = ترتيب المشروع في القائمة كلها (زي معادلة =A3+1 في الشيت)
   const seqOf = useMemo(() => {
@@ -208,9 +211,11 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
     }
   }
 
+  // لون الصف (لون «بيان الاعمال» في الشيت) بقى شريط على الجنب؛ والخانة اللي لونها مختلف بس هي اللي بتتلوّن
   const cellStyle = (p: Project, c: Column) => {
-    const bg = cellBg(p.colors, c.key)
-    return bg ? { background: bg } : undefined
+    const own = p.colors?.[c.key]
+    if (!own || own === p.colors?.name || c.key === 'name') return undefined
+    return { background: COLOR_LIGHT[own] }
   }
 
   return (
@@ -299,13 +304,13 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
       <div className="sheet-wrap">
         <table className="sheet">
           <colgroup>
-            {visible.map((c) => (
+            {cols.map((c) => (
               <col key={c.key} style={{ width: c.width, minWidth: c.width }} />
             ))}
           </colgroup>
           <thead>
             <tr>
-              {visible.map((c, i) => (
+              {cols.map((c, i) => (
                 <th key={c.key} className={i === 0 ? 'sticky-1' : c.key === 'name' ? 'sticky-2' : undefined} style={{ width: c.width, minWidth: c.width, maxWidth: c.width }}>
                   <div className="th-inner">
                     <span className="lbl">{c.label}</span>
@@ -322,9 +327,26 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
             </tr>
           </thead>
           <tbody>
-            {rows.map((p) => (
-              <tr key={p.id} className={canEdit ? undefined : 'ro'} onClick={() => { if (canEdit) setEditing(p) }}>
-                {visible.map((c, i) => {
+            {rows.map((p) => {
+              const span = batSpan.get(p.id) ?? 1
+              const head = grouped && span > 0 && p.battalion ? (() => {
+                const g = rows.slice(rows.indexOf(p), rows.indexOf(p) + span)
+                const sum = g.reduce((a, x) => a + (Number(x.total_incl) || 0), 0)
+                return (
+                  <tr key={'g' + p.id} className="grp">
+                    <td colSpan={cols.length}>
+                      <span className="grp-in">
+                        <b>{p.battalion}</b>
+                        <span>{span.toLocaleString('ar-EG')} مشروع</span>
+                        {sum > 0 && <span>شامل {fmtNum(Math.round(sum * 10) / 10)} مليون</span>}
+                      </span>
+                    </td>
+                  </tr>
+                )
+              })() : null
+              return [head,
+              <tr key={p.id} className={[canEdit ? '' : 'ro', p.colors?.name ? 'rc-' + p.colors.name : ''].filter(Boolean).join(' ') || undefined} onClick={() => { if (canEdit) setEditing(p) }}>
+                {cols.map((c, i) => {
                   const st = cellStyle(p, c)
                   const cls = ['c-' + c.kind, i === 0 ? 'sticky-1' : c.key === 'name' ? 'sticky-2' : '']
                     .filter(Boolean)
@@ -350,12 +372,12 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
                     </td>
                   )
                 })}
-              </tr>
-            ))}
+              </tr>]
+            })}
           </tbody>
           <tfoot>
             <tr>
-              {visible.map((c, i) => (
+              {cols.map((c, i) => (
                 <td key={c.key} className={i === 0 ? 'sticky-1' : c.key === 'name' ? 'sticky-2' : undefined}>
                   {footer(c, totals)}
                 </td>

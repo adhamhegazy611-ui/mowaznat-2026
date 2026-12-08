@@ -548,3 +548,64 @@ label.zero { display: flex; gap: 8px; align-items: center; margin-top: 12px; fon
 .sc-arrow { color: var(--ink-3); width: 18px; text-align: center; }
 .sc-empty { color: var(--ink-3); font-style: normal; }
 .sc-note { color: var(--ink-2); margin: 4px 0; }
+
+/* ================= الشكل الجديد (ديسمبر ٢٠٢٦): أهدى وأنضف ================= */
+:root { --bg: #f5f6f4; --line: #e6e9e5; --line-strong: #d5dad4; --head: #f8f9f7; }
+body { background-image: none; background-color: var(--bg); }
+.road-strip { display: none; }
+/* الشريط اللي فوق: أبيض، والتابات خط تحتها */
+.topbar { background: #fff; color: var(--ink); box-shadow: none; border-bottom: 1px solid var(--line); }
+.topbar .brand { color: var(--brand); }
+.topbar .brand .logo { background: var(--brand); color: #fff; }
+.nav { gap: 2px; align-self: stretch; }
+.nav button { color: var(--ink-2); border-radius: 0; background: transparent; border-bottom: 2px solid transparent; height: 100%; padding: 0 14px; font-weight: 600; }
+.nav button:hover { background: transparent; color: var(--ink); }
+.nav button.active { background: transparent; color: var(--brand); border-bottom-color: var(--brand); }
+.user { color: var(--ink-2); }
+.user .role { background: var(--brand-soft); color: var(--brand); font-weight: 700; }
+.user button { border-color: var(--line-strong); color: var(--ink-2); }
+.user button:hover { background: var(--surface-2); }
+.topbar .portal-back, .topbar a.portal { background: #fff; color: var(--ink-2); border-color: var(--line-strong); }
+/* الأرقام: كروت أخف */
+.kpis { gap: 10px; }
+.kpi { box-shadow: none; border: 1px solid var(--line); border-radius: 12px; }
+.kpi::before { display: none; }
+.kpi .v { color: var(--ink); }
+.kpi .meter { height: 4px; background: #edf0ec; }
+.kpi.click.on { background: var(--brand-soft); border-color: var(--brand-3); box-shadow: none; }
+/* شريط الأدوات */
+.toolbar .search input { height: 40px; border-radius: 10px; }
+.btn { border-radius: 9px; }
+/* الجدول */
+.sheet-wrap { border: 1px solid var(--line); border-radius: 12px; box-shadow: none; background: #fff; }
+table.sheet { font-size: 13.5px; }
+.sheet th, .sheet td { border-inline-start: 0; border-bottom: 1px solid #eef0ed; padding: 9px 10px; background: #fff; }
+.sheet thead th { background: var(--head); color: var(--ink-2); font-weight: 700; font-size: 12.5px; border-bottom: 1px solid var(--line); }
+.sheet thead .sticky-1, .sheet thead .sticky-2 { background: var(--head); }
+.sheet tbody tr:hover td { box-shadow: none; background: #f6faf7; }
+.sheet .sticky-2 { box-shadow: -1px 0 0 var(--line); }
+.sheet td.c-text { font-weight: 700; color: var(--ink); }
+.sheet td.c-seq { color: var(--ink-3); font-size: 12.5px; }
+.sheet td.c-person { color: var(--ink-2); }
+.sheet td.c-longtext { color: var(--ink-2); font-size: 13px; }
+.sheet td.c-num { font-weight: 700; color: var(--ink); }
+/* لون الصف بقى شريط رفيع على أول خانة */
+.sheet tr[class*='rc-'] td.sticky-1 { border-right: 4px solid var(--rc); }
+.sheet tr.rc-green { --rc: #92D050; } .sheet tr.rc-darkgreen { --rc: #00B050; } .sheet tr.rc-orange { --rc: #FFC000; }
+.sheet tr.rc-yellow { --rc: #f2d600; } .sheet tr.rc-red { --rc: #e5484d; }
+/* عناوين الكتايب */
+.sheet tr.grp td { background: #f1f4f0; border-bottom: 1px solid var(--line); padding: 8px 12px; position: sticky; right: 0; cursor: default; }
+.sheet tr.grp:hover td { background: #f1f4f0; }
+.grp-in { position: sticky; right: 12px; display: inline-flex; align-items: center; gap: 14px; font-size: 13px; color: var(--ink-2); }
+.grp-in b { font-size: 15px; color: var(--brand); font-weight: 800; }
+.grp-in span + span::before { content: '·'; margin-inline-end: 14px; color: var(--ink-3); }
+/* ✓ و ✗: دواير صغيرة هادية */
+.sheet td.c-mark { padding: 4px; }
+.mark-btn { font-size: 0; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+.mark-btn.m-ok::after, .mark-btn.m-no::after { font-size: 13px; font-weight: 800; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.mark-btn.m-ok::after { content: '✓'; background: #e3f4e8; color: #15803d; }
+.mark-btn.m-no::after { content: '✗'; background: #fdecec; color: #c62828; font-size: 12px; }
+/* ملفات المشروع: زراير أصغر */
+.file-link { border-radius: 8px; padding: 3px 9px; font-size: 12.5px; box-shadow: none; }
+.sheet tfoot td { background: #f8f9f7; font-weight: 800; border-top: 1px solid var(--line); }
+@media print { .sheet tr.grp td { position: static; } }
