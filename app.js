@@ -144,7 +144,15 @@ $("fBtn").onclick = async () => {
 /* الدخول بحسابات المنظومة؛ PIN هنا هو توكن الجلسة، وقاعدة البيانات بتتأكد إن صاحبه «مسؤول» */
 let AUTH_STORE; try { sessionStorage.setItem("_t","1"); sessionStorage.removeItem("_t"); AUTH_STORE = sessionStorage; } catch (e) { AUTH_STORE = undefined; }
 let sbA = null;
-try { sbA = supabase.createClient(MZ_URL, MZ_KEY, {auth:{storage:AUTH_STORE, persistSession:!!AUTH_STORE, autoRefreshToken:true, detectSessionInUrl:false, storageKey:"hagz-admin-auth"}}); } catch (e) {}
+/* جوه البوابة: النظام ما بيجددش الجلسة بنفسه — بياخد التوكن الجديد من البوابة (عشان الجلسة ما تبوظش وتطلع شاشة الدخول) */
+var PORTAL_ORIGIN='https://tasmemat.vercel.app';
+var IN_PORTAL=(function(){try{if(window.parent===window)return false;if(new RegExp('^https://tasmemat\\.vercel\\.app(/|$)').test(document.referrer)){sessionStorage.setItem('in-portal','1');return true}return sessionStorage.getItem('in-portal')==='1'}catch(e){return false}})();
+function askPortal(type){return new Promise(function(res,rej){var id=Math.random().toString(36).slice(2);var t=setTimeout(function(){removeEventListener('message',h);rej(new Error('portal-timeout'))},8000);function h(e){if(e.origin!==PORTAL_ORIGIN)return;var d=e.data;if(!d||d.type!=='sso'||d.id!==id)return;clearTimeout(t);removeEventListener('message',h);res(d.session)}addEventListener('message',h);parent.postMessage({type:type||'sso-get',id:id},PORTAL_ORIGIN)})}
+function ssoFetch(input,init){var url=typeof input==='string'?input:(input&&input.url)||String(input);
+ if(IN_PORTAL&&/\/auth\/v1\/token\?grant_type=refresh_token/.test(url)){return askPortal().then(function(s){if(!s)throw new Error('no-session');return new Response(JSON.stringify(s),{status:200,headers:{'content-type':'application/json'}})}).catch(function(){return fetch(input,init)})}
+ if(IN_PORTAL&&/\/auth\/v1\/logout/.test(url)){try{parent.postMessage({type:'sso-logout'},PORTAL_ORIGIN)}catch(e){}return Promise.resolve(new Response(null,{status:204}))}
+ return fetch(input,init)}
+try { sbA = supabase.createClient(MZ_URL, MZ_KEY, {auth:{storage:AUTH_STORE, persistSession:!!AUTH_STORE, autoRefreshToken:true, detectSessionInUrl:false, storageKey:"hagz-admin-auth"}, global:{fetch:ssoFetch}}); } catch (e) {}
 let PIN = null, ADM = null, LOGGING = null;
 if (sbA) sbA.auth.onAuthStateChange((_ev, s) => { PIN = s ? s.access_token : null; });
 
