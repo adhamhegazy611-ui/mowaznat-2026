@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { ssoFetch } from './sso'
 import type { HistoryEntry, Profile, Project, ProjectInput, Reviewer, Role } from './types'
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
@@ -442,4 +443,4 @@ let SSO: { access_token: string; refresh_token: string } | null = (() => {
   return null
 })()
 
-export const api: Api = DEMO ? demoApi() : supabaseApi(createClient(URL!, KEY!, { auth: { detectSessionInUrl: false } }))
+export const api: Api = DEMO ? demoApi() : supabaseApi(createClient(URL!, KEY!, { auth: { detectSessionInUrl: false }, global: { fetch: ssoFetch } }))
