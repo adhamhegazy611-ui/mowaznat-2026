@@ -1544,6 +1544,22 @@ async function openApp(i, replace, q) {
   f.src = url;
   old.replaceWith(f);
 }
+// الأنظمة اللي جوه البوابة ما بتجددش الجلسة لوحدها (التجديد المتكرر من كذا مكان كان بيبوّظ الجلسة ويطلع شاشة دخول):
+// لما النظام يحتاج توكن جديد بيطلبه من البوابة، والبوابة بس هي اللي بتجدد
+const SSO_APPS = /^https:\/\/(mo2ysaaat|mowaznat-2026|hagz-moraga3a)\.vercel\.app$/;
+addEventListener('message', async (e) => {
+  const d = e.data;
+  if (!d || !SSO_APPS.test(e.origin) || !e.source) return;
+  if (d.type === 'sso-logout') { try { await sb.auth.signOut(); } catch (x) {} location.reload(); return; }
+  if (d.type !== 'sso-get') return;
+  let s = null;
+  try { s = (await sb.auth.getSession()).data.session; } catch (x) {}
+  if (s && s.expires_at && s.expires_at * 1000 - Date.now() < 5 * 60 * 1000) {
+    try { const r = await sb.auth.refreshSession(); if (r.data && r.data.session) s = r.data.session; } catch (x) {}
+  }
+  const out = s ? { access_token: s.access_token, refresh_token: s.refresh_token, expires_in: s.expires_in, expires_at: s.expires_at, token_type: 'bearer', user: s.user } : null;
+  try { e.source.postMessage({ type: 'sso', id: d.id, session: out }, e.origin); } catch (x) {}
+});
 function closeApp() {
   const v = $('view');
   if (v.classList.contains('hidden')) return;
