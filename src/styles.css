@@ -748,3 +748,6 @@ table.sheet { font-size: 13.5px; }
 .xe-clean tr.k-data td.desc, .xe-clean tr.k-data.odd td.desc { background:#d3e3d8 !important; color:#0d2a18 !important; font-weight:800; border-inline-start:1px solid #9fb4a6; }
 .xe-clean tr.k-data td.desc .t { -webkit-line-clamp:3; }
 .xe-clean tr.k-tot td.desc { font-weight:900; }
+/* عمود «الإجمالي» لونه أتقل */
+.xe-clean tr.k-data td.totc, .xe-clean tr.k-data.odd td.totc { background:#cfe5d6 !important; }
+.xe-clean tr.k-data td.totc .v, .xe-clean tr.k-data td.totc .t { color:#0b4423 !important; font-weight:900; }

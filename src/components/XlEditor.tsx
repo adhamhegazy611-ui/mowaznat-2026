@@ -26,7 +26,7 @@ type Geo = {
   cols: number[]; colW: number[]; colLeft: number[]; cIdx: Map<number, number>
   frR: number; frC: number; total: number
   span: Map<number, { rs: number; cs: number }>; covered: Set<number>; mergeAt: Map<number, Box>
-  clean: boolean; kind: string[]; headTop: number; hdrH: number; rhW: number; serial?: Set<number>; desc?: Set<number>
+  clean: boolean; kind: string[]; headTop: number; hdrH: number; rhW: number; serial?: Set<number>; desc?: Set<number>; totc?: Set<number>
 }
 function spans(sh: Workbook['sheets'][number], rows: number[], cols: number[], R: number, C: number) {
   const span = new Map<number, { rs: number; cs: number }>(), covered = new Set<number>(), mergeAt = new Map<number, Box>()
@@ -122,7 +122,10 @@ export function geometryClean(wb: Workbook, si: number, z: number): Geo {
     })
     if (best >= 0) desc.add(best)
   }
-  return { rows, rowH, rowTop, rIdx, cols, colW, colLeft, cIdx, frR, frC: 0, total: y, span, covered, mergeAt, clean: true, kind, headTop: h >= 0 ? rowTop[h] : 0, hdrH: 0, rhW: 0, serial, desc }
+  // عمود «الإجمالي»: لونه أتقل عشان يبان
+  const totc = new Set<number>()
+  cols.forEach((c) => { if (rowsAll.some((r, i) => kind[i] === 'head' && /^\s*ال?[إا]جمال[يى]/.test(String(sh.cells.get(K(r, c))?.v ?? '')))) totc.add(c) })
+  return { rows, rowH, rowTop, rIdx, cols, colW, colLeft, cIdx, frR, frC: 0, total: y, span, covered, mergeAt, clean: true, kind, headTop: h >= 0 ? rowTop[h] : 0, hdrH: 0, rhW: 0, serial, desc, totc }
 }
 function geometry(wb: Workbook, si: number, z: number): Geo {
   const sh = wb.sheets[si]
@@ -547,6 +550,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
           if (cell?.f != null && kd !== 'head') cls.push('fx')
           if (geo.serial?.has(c) && kd !== 'head') cls.push('sr')
           if (geo.desc?.has(c) && kd !== 'head' && kd !== 'title') cls.push('desc')
+          if (geo.totc?.has(c) && kd === 'data') cls.push('totc')
           // التنسيق الشرطي اللي في الإكسيل → ألوان المنظومة
           const cfs = cf.style(r, c, v)
           const hue = cfs && kd !== 'head' && kd !== 'title' ? toneOf(cfs.bg ?? cfs.color) : ''
