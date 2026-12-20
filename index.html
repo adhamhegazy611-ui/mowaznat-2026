@@ -896,6 +896,21 @@ body:not(.in) footer{color:#6f84a6}
 #pa .pro td.emp:hover{box-shadow:inset 0 0 0 1px #9aa092}
 #pa .pro td.fsel{box-shadow:inset 0 0 0 2px #1a73e8!important}
 #pa .pro td.fx[class*=c-pl-]{border-color:#fff}
+
+.pwsec{margin-top:18px;padding-top:14px;border-top:2px solid #eef2f7}
+.pwsec.hidden{display:none}
+.pwsec h3{margin:0 0 6px;font-size:16px;color:#3f5a2a}
+.pwg{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin:10px 0}
+.pwg label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;color:#334155}
+.pwg label:first-child{grid-column:1/-1}
+.pwg select,.pwg input{font:inherit;font-size:14px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;width:100%;box-sizing:border-box}
+.pwi{position:relative;display:block}
+.pwi input{padding-inline-start:38px}
+.pwi button{position:absolute;left:6px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;font-size:15px}
+.pwok{background:#3f5a2a;color:#fff;border:0;border-radius:9px;padding:9px 18px;font:inherit;font-weight:700;cursor:pointer}
+.pwok:disabled{opacity:.6}
+.rqt.bad{color:#b91c1c}
+@media (max-width:560px){.pwg{grid-template-columns:1fr}}
 </style>
 <style id="apps2">
 #apps{max-width:1120px;margin:0 auto}
@@ -1402,7 +1417,18 @@ body:not(.in) footer{color:#6b7462}
 <div class="rqm hidden" id="rqm"><div class="rqb">
   <div class="rqh"><h2>طلبات إنشاء الحسابات</h2><button type="button" id="rqx">إغلاق ✕</button></div>
   <div class="rqc"><p class="hint">لما تقبل الطلب، الحساب بيبقى <b>مشاهد فقط</b> لكتيبته (الرقم اللي في اسم الحساب، زي <b>k44</b> = كتيبة 44) في «متابعة المقايسات» و«الموازنات»، ومش بيقدر يعدّل حاجة.</p>
-  <div id="rqList"></div><div class="rqt" id="rqMsg"></div></div>
+  <div id="rqList"></div><div class="rqt" id="rqMsg"></div>
+  <div class="pwsec hidden" id="pwSec">
+    <h3>تغيير كلمة السر لحساب</h3>
+    <p class="hint">لو حد نسي كلمة السر: اختار الحساب واكتب كلمة سر جديدة (8 حروف على الأقل، فيها حروف وأرقام). الحساب هيخرج من كل الأجهزة ويدخل بالجديدة.</p>
+    <div class="pwg">
+      <label>الحساب<select id="pwUser"><option value="">— اختار الحساب —</option></select></label>
+      <label>كلمة السر الجديدة<span class="pwi"><input id="pwNew" type="password" autocomplete="new-password" dir="ltr"><button type="button" id="pwEye" title="اظهر / اخفي">👁</button></span></label>
+      <label>اكتبها تاني<input id="pwNew2" type="password" autocomplete="new-password" dir="ltr"></label>
+    </div>
+    <button type="button" class="pwok" id="pwSave">حفظ كلمة السر الجديدة</button>
+    <div class="rqt" id="pwMsg"></div>
+  </div></div>
 </div></div>
 
 <script>
@@ -1448,7 +1474,8 @@ async function loadAdmin(uid) {
   }
   if (err) { setTimeout(() => sb.auth.getSession().then(({ data: d }) => d.session && loadAdmin(d.session.user.id)), 5000); return; }
   IS_ADMIN = !!(data && data.role === 'admin');
-  IS_QT = !!(IS_ADMIN && ['adham_hegazy33', 'tasmemat2026'].includes(data.username)); // حصر الكميات لحساب أدهم حجازي وحساب التصميمات
+  IS_QT = !!(IS_ADMIN && ['adham_hegazy33', 'tasmemat2026'].includes(data.username));
+  IS_OWNER = !!(IS_ADMIN && data.username === 'adham_hegazy33'); // حصر الكميات لحساب أدهم حجازي وحساب التصميمات
   $('reqBtn').classList.toggle('hidden', !IS_ADMIN);
   $('paCard').hidden = !IS_ADMIN;
   $('qtCard').hidden = !IS_QT; if (!IS_QT && !IS_ADMIN) closeQT();
@@ -1500,7 +1527,40 @@ async function renderReqs() {
     row.append(info, ok, rj); box.appendChild(row);
   });
 }
-$('reqBtn').onclick = () => { $('rqMsg').textContent = ''; $('rqm').classList.remove('hidden'); renderReqs(); };
+$('reqBtn').onclick = () => { $('rqMsg').textContent = ''; $('rqm').classList.remove('hidden'); renderReqs(); pwLoad(); };
+/* تغيير كلمة السر لأي حساب (لحساب أدهم حجازي بس، والتحقق الحقيقي جوه قاعدة البيانات) */
+let IS_OWNER = false;
+async function pwLoad() {
+  $('pwSec').classList.toggle('hidden', !IS_OWNER); if (!IS_OWNER) return;
+  $('pwMsg').textContent = ''; const sel = $('pwUser'), keep = sel.value;
+  const { data, error } = await sb.rpc('owner_list_accounts');
+  if (error) { $('pwMsg').textContent = 'تعذّر تحميل الحسابات'; return; }
+  sel.length = 1;
+  (data || []).forEach((u) => {
+    const o = document.createElement('option'); o.value = u.user_id;
+    const bat = (u.battalions || []).join('، ');
+    o.textContent = u.username + (u.role === 'admin' ? ' — أدمن' : bat ? ' — كتيبة ' + bat : '');
+    sel.appendChild(o);
+  });
+  sel.value = keep;
+}
+$('pwEye').onclick = () => { const t = $('pwNew').type === 'password' ? 'text' : 'password'; $('pwNew').type = t; $('pwNew2').type = t; };
+$('pwSave').onclick = async () => {
+  const m = $('pwMsg'), u = $('pwUser').value, p = $('pwNew').value, p2 = $('pwNew2').value;
+  m.className = 'rqt';
+  const bad = (t) => { m.textContent = t; m.className = 'rqt bad'; };
+  if (!u) return bad('اختار الحساب الأول');
+  if (p.length < 8) return bad('كلمة السر لازم تكون 8 حروف على الأقل');
+  if (!/[0-9]/.test(p) || !/[A-Za-z\u0600-\u06FF]/.test(p)) return bad('لازم يبقى فيها حروف وأرقام');
+  if (p !== p2) return bad('الكلمتين مش زي بعض');
+  const name = $('pwUser').selectedOptions[0].textContent.split(' — ')[0];
+  if (!confirm('تغيير كلمة السر لحساب ' + name + '؟')) return;
+  $('pwSave').disabled = true;
+  const { error } = await sb.rpc('owner_set_password', { p_user: u, p_pass: p });
+  $('pwSave').disabled = false;
+  if (error) return bad('خطأ: ' + error.message);
+  $('pwNew').value = $('pwNew2').value = ''; m.textContent = '✓ اتغيرت كلمة السر لحساب ' + name;
+};
 $('rqx').onclick = () => $('rqm').classList.add('hidden');
 $('rqm').onclick = (e) => { if (e.target === $('rqm')) $('rqm').classList.add('hidden'); };
 
