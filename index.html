@@ -1297,6 +1297,11 @@ body:not(.in) footer{color:#6b7462}
       <div class="tx"><h2>الموازنات</h2><p>موقف موازنات المشروعات</p></div>
       <div class="go" aria-hidden="true">←</div>
     </a>
+    <a class="card c2" href="https://mowaznat-2026.vercel.app/?view=cons" data-sso>
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12l1.5 1.5L13 11M9 17h6"/></svg></div>
+      <div class="tx"><h2>موقف المشاريع في الاستشاري</h2><p>موقف مراجعة الموازنات (الذاتي، الموازنة، اللوحات)</p></div>
+      <div class="go" aria-hidden="true">←</div>
+    </a>
     <a class="card c3" href="https://hagz-moraga3a.vercel.app/" data-sso>
       <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/></svg></div>
       <div class="tx"><h2>تحديد مواعيد المراجعة</h2><p>حجز مواعيد المراجعة للجهات</p></div>
@@ -6504,7 +6509,7 @@ addEventListener('popstate', (e) => { if (!(e.state && e.state.qt)) closeQT(); }
     const tools = [['hubCard', 'hub'], ['qtCard', 'qt'], ['paCard', 'pa']].filter(([id]) => !$(id).hidden);
     if (tools.length) { sec('أدوات المكتب'); tools.forEach(([id, k]) => { const a = $(id); item(k, a.querySelector('h2').textContent, icOf(a), () => { closeAll(); a.click(); }); }); }
     sec('الأنظمة');
-    const SH = { 'متابعة المقايسات': 'المقايسات', 'تحديد مواعيد المراجعة': 'المراجعة' };
+    const SH = { 'متابعة المقايسات': 'المقايسات', 'تحديد مواعيد المراجعة': 'المراجعة', 'موقف المشاريع في الاستشاري': 'الاستشاري' };
     document.querySelectorAll('#apps [data-sso]').forEach((a, i) => item('app' + i, SH[a.querySelector('h2').textContent.trim()] || a.querySelector('h2').textContent, icOf(a), () => { if (vis('qt')) closeQT(); if (vis('pa')) closePA(); a.click(); }));
   };
   const setActive = (k) => { active = k; nav.querySelectorAll('.sbi').forEach((b) => b.classList.toggle('on', b.dataset.k === k)); };
