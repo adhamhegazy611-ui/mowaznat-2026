@@ -5,6 +5,7 @@ import Login from './components/Login'
 import ProjectsPage from './components/ProjectsPage'
 import ProjectPage from './components/ProjectPage'
 import ProjectsTabs from './components/ProjectsTabs'
+import BoqPage from './components/BoqPage'
 import SummaryPage from './components/SummaryPage'
 import AdminPage from './components/AdminPage'
 import HistoryList from './components/HistoryList'
@@ -14,12 +15,12 @@ import type { HistoryEntry } from './lib/types'
 import type { FieldKey } from './lib/columns'
 import type { QuickKey } from './lib/util'
 
-type Page = 'projects' | 'summary' | 'history' | 'admin'
+type Page = 'projects' | 'summary' | 'boq' | 'history' | 'admin'
 const ROLE_AR = { admin: 'مدير', editor: 'محرر', viewer: 'مشاهد' } as const
 
 const pageFromHash = (): Page => {
   const h = window.location.hash.replace('#', '') as Page
-  return ['projects', 'summary', 'history', 'admin'].includes(h) ? h : 'projects'
+  return ['projects', 'summary', 'boq', 'history', 'admin'].includes(h) ? h : 'projects'
 }
 /** صفحة مشروع: #p/رقم المشروع */
 const pidFromHash = (): number | null => {
@@ -175,6 +176,7 @@ export default function App() {
         <nav className="nav">
           <button className={page === 'projects' ? 'active' : ''} onClick={() => go('projects')}>مشروعات الطرق</button>
           <button className={page === 'summary' ? 'active' : ''} onClick={() => go('summary')}>الملخص</button>
+          <button className={page === 'boq' ? 'active' : ''} onClick={() => go('boq')}>موقف المقايسات</button>
           {canEdit && <button className={page === 'history' ? 'active' : ''} onClick={() => go('history')}>سجل التعديلات</button>}
           {isAdmin && (
             <button className={page === 'admin' ? 'active' : ''} onClick={() => go('admin')}>الإدارة</button>
@@ -217,6 +219,8 @@ export default function App() {
               go('projects')
             }}
           />
+        ) : page === 'boq' ? (
+          <BoqPage onOpenProject={(id) => { setPv('tabs'); window.location.hash = 'p/' + id }} />
         ) : page === 'history' && canEdit ? (
           <>
             <div className="page-head"><h1>سجل التعديلات</h1><span className="sub">آخر ٣٠٠ تعديل — مين عدّل إيه وإمتى</span></div>

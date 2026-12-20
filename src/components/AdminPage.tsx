@@ -4,6 +4,7 @@ import type { Profile, Project, Reviewer, Role } from '../lib/types'
 import { batTokens } from '../lib/util'
 import ImportStopped from './ImportStopped'
 import DriveSync from './DriveSync'
+import BoqSync from './BoqSync'
 
 const ROLE_AR: Record<Role, string> = { admin: 'مدير (كل الصلاحيات)', editor: 'محرر (إضافة وتعديل)', viewer: 'مشاهد (عرض فقط)' }
 
@@ -46,6 +47,7 @@ export default function AdminPage({ reviewers, projects, reloadReviewers, reload
         <h1>الإدارة</h1>
       </div>
       <DriveSync toast={toast} reload={reloadProjects} />
+      <BoqSync toast={toast} />
       <ImportStopped projects={projects} toast={toast} reload={reloadProjects} />
       <div className="two">
         <div className="card">

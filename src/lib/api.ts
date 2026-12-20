@@ -28,6 +28,8 @@ export interface SignupRequest {
   created_at: string
 }
 
+export interface BoqRow { office_id: string; est_no: string | null; company: string | null; project_no: string | null; project_name: string | null; value: number | null; status: string | null; status_date: string | null; updated_at: string | null; battalion: string | null; mz_id: number | null; received_at: string }
+export interface BoqSyncInfo { token: string; updated_at: string; last_push_at: string | null; last_push_rows: number | null }
 export interface Api {
   getSession(): Promise<Session | null>
   signIn(email: string, password: string): Promise<void>
@@ -57,6 +59,10 @@ export interface Api {
   rejectSignup(userId: string): Promise<void>
 
   listHistory(projectId?: number): Promise<HistoryEntry[]>
+  /** موقف المقايسات اللي جاي من منظومة المكتب */
+  listBoq(): Promise<BoqRow[]>
+  boqSyncInfo(): Promise<BoqSyncInfo | null>
+  boqRotateToken(): Promise<string>
 
   /** ربط أسماء المشاريع في شيت المقايسات المتوقفة بمشاريع الموقع (null = تجاهل) */
   listAliases(): Promise<Map<string, number | null>>
@@ -201,6 +207,22 @@ function supabaseApi(sb: SupabaseClient): Api {
     },
     async rejectSignup() {},
 
+    async listBoq() {
+      const out: BoqRow[] = []
+      for (let from = 0; ; from += 1000) {
+        const part = must(await sb.from('boq_status').select('*').order('status_date', { ascending: false, nullsFirst: false }).range(from, from + 999)) as BoqRow[]
+        out.push(...part)
+        if (part.length < 1000) break
+      }
+      return out
+    },
+    async boqSyncInfo() {
+      const r = must(await sb.rpc('boq_sync_info')) as BoqSyncInfo[]
+      return r?.[0] ?? null
+    },
+    async boqRotateToken() {
+      return must(await sb.rpc('boq_rotate_token')) as string
+    },
     async listHistory(projectId) {
       let q = sb.from('mz_history').select('*').order('created_at', { ascending: false }).limit(300)
       if (projectId) q = q.eq('project_id', projectId)
@@ -406,6 +428,9 @@ function demoApi(): Api {
       return [{ id: 'demo', email: 'demo@mowazanat', full_name: 'وضع تجريبي', role: 'admin', battalions: null }]
     },
     async setRole() {},
+    async listBoq() { return [] },
+    async boqSyncInfo() { return null },
+    async boqRotateToken() { return '' },
     async listHistory(projectId) {
       const h = load().history
       return projectId ? h.filter((x) => x.project_id === projectId) : h
