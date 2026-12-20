@@ -147,13 +147,13 @@ export default function ConsPage({ toast }: { toast: (m: string) => void }) {
       {rows == null ? <div className="card"><div className="spinner">جاري التحميل…</div></div> : (
         <div className="cs-wrap">
           <table className="cs-t">
-            <thead><tr><th>م</th><th>المشروع</th><th>الكتيبة</th><th>أعمال الذاتي</th><th>الموازنة</th><th>اللوحات</th><th>المراجع</th><th>ملاحظات</th></tr></thead>
+            <thead><tr><th>م</th><th>المشروع</th><th>الكتيبة</th><th className="c-st">أعمال الذاتي</th><th className="c-st">الموازنة</th><th className="c-st">اللوحات</th><th>المراجع</th><th>ملاحظات</th></tr></thead>
             <tbody>
               {shown.map((r) => (
                 <tr key={r.id} className={canEdit ? 'cs-ed' : undefined} onClick={() => canEdit && setEdit(r)}>
                   <td className="c-seq">{r.seq}</td>
                   <td className="c-text">{r.project}</td>
-                  <td className="cs-bat">{r.battalion}</td>
+                  <td className="cs-bat">{r.battalion && <span title={r.battalion}>{r.battalion}</span>}</td>
                   <td><Pill v={r.self_st} /></td>
                   <td><Pill v={r.budget_st} /></td>
                   <td><Pill v={r.drawings_st} /></td>
