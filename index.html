@@ -879,6 +879,10 @@ body:not(.in) footer{color:#6f84a6}
 #qt .hkv span{opacity:.75}
 #qt .hsug{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(148,163,184,.18)}
 
+#pa nav button .pren{float:left;opacity:0;margin-inline-start:6px;font-size:12px;padding:0 4px;border-radius:5px;cursor:pointer}
+#pa nav button:hover .pren,#pa nav button.on .pren{opacity:.75}
+#pa nav button .pren:hover{opacity:1;background:rgba(0,0,0,.08)}
+#pa nav .pren-box{padding:4px 6px}#pa nav .pren-box textarea{width:100%;font:inherit;font-size:13px;border:1.5px solid #3f5a2a;border-radius:8px;padding:6px}
 /* تنسيق الخانات زي الإكسيل */
 #pa .pfmt{display:flex;flex-wrap:wrap;align-items:center;gap:5px;background:#fff;border:1px solid #e1e6da;border-radius:10px;padding:5px 10px;margin-inline-start:auto}
 #pa .pfmt .pfl{font-size:12px;font-weight:700;color:#5d6855;margin-inline:6px 2px}
@@ -1870,6 +1874,17 @@ function paNav(q) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = it.t;
     if (PAcur === (it.safety ? 's' : it.i)) b.classList.add('on');
     b.onclick = () => { paShow(it); nav.classList.remove('open'); };
+    // ✏ تغيير اسم البند من القايمة نفسها
+    const ed = document.createElement('span'); ed.className = 'pren'; ed.textContent = '✏'; ed.title = 'غيّر اسم البند';
+    ed.onclick = (e) => {
+      e.stopPropagation(); const k = it.safety ? 's' : it.i;
+      const box = document.createElement('div'); box.className = 'pren-box'; b.replaceWith(box);
+      paEditText(box, it.t, (v) => {
+        if (v !== null && v.trim() !== it.t) { if (v.trim() === '') delete PAnames[k]; else PAnames[k] = v.trim(); paSave(); }
+        paNav($('paQ').value); const h = $('paMain').querySelector('.hero2 h2'); if (h && PAcur === k) h.textContent = it.safety ? (PAnames.s || h.textContent) : (PAnames[k] || PA.sheets[k].title);
+      });
+    };
+    b.appendChild(ed);
     nav.appendChild(b);
   });
   if (!nav.children.length) { const d = document.createElement('div'); d.className = 'msg'; d.textContent = 'مفيش نتايج'; nav.appendChild(d); }
@@ -2291,6 +2306,12 @@ function paFmtApply(si) {
     const x = f[+td.dataset.r * 1000 + +td.dataset.c];
     td.style.backgroundColor = x && x.bg ? x.bg : ''; td.style.color = x && x.fg ? x.fg : ''; td.style.fontWeight = x && x.b ? '800' : '';
     td.classList.toggle('fx', !!(x && (x.bg || x.fg || x.b)));
+    // عدد العلامات العشرية (تقريب العرض بس، الحساب بيفضل بالرقم الكامل)
+    if (td._nf0 === undefined && x && x.d != null) td._nf0 = td._nf || '';
+    if (td._nf0 !== undefined && !(td.firstChild && /^(INPUT|TEXTAREA)$/.test(td.firstChild.tagName))) {
+      td._nf = x && x.d != null ? (x.d ? '0.' + '0'.repeat(x.d) : '0') : td._nf0;
+      const v = PAE.get(si, +td.dataset.r, +td.dataset.c); if (typeof v === 'number') td.textContent = PAE.fmt(v, td._nf, td._nd);
+    }
     const s = PAfs && PAfs.si === si, r = +td.dataset.r, c = +td.dataset.c;
     td.classList.toggle('fsel', !!(s && r >= Math.min(PAfs.r1, PAfs.r2) && r <= Math.max(PAfs.r1, PAfs.r2) && c >= Math.min(PAfs.c1, PAfs.c2) && c <= Math.max(PAfs.c1, PAfs.c2)));
   });
@@ -2308,6 +2329,17 @@ function paFmtSet(si, patch) {
   });
   paSave(); paFmtApply(si);
 }
+function paFmtDec(si, delta) {
+  if (!PAfs || PAfs.si !== si) { alert('دوس على خانة الأول (أو Shift + دوس عشان تحدد كذا خانة)'); return; }
+  const f = paFmt(si);
+  $('paMain').querySelectorAll('.pro td.fsel[data-r]').forEach((td) => {
+    const k = +td.dataset.r * 1000 + +td.dataset.c, v = PAE.get(si, +td.dataset.r, +td.dataset.c); if (typeof v !== 'number') return;
+    const x = Object.assign({}, f[k] || {}), m = /\.(\d+)/.exec(td.textContent.replace(/[,%]/g, ''));
+    const cur = x.d != null ? x.d : m ? m[1].length : 0;
+    x.d = Math.max(0, Math.min(6, cur + delta)); f[k] = x;
+  });
+  paSave(); paFmtApply(si);
+}
 function paFmtBar(host, si) {
   const bar = document.createElement('div'); bar.className = 'pfmt';
   const lab = (t) => { const e = document.createElement('span'); e.className = 'pfl'; e.textContent = t; bar.appendChild(e); };
@@ -2317,6 +2349,9 @@ function paFmtBar(host, si) {
   lab('لون الكلام');
   PA_INKS.forEach((c) => btn('psw ink', 'لون الكلام', () => paFmtSet(si, { fg: c === '#000000' ? null : c }), '--ink:' + c));
   const bb = btn('pfb', 'تقيل', () => { const f = paFmt(si), k = PAfs ? PAfs.r1 * 1000 + PAfs.c1 : -1; paFmtSet(si, { b: !(f[k] && f[k].b) }); }); bb.textContent = 'B';
+  lab('العلامات العشرية');
+  const dm = btn('pfb', 'قلّل العلامات العشرية (تقريب)', () => paFmtDec(si, -1)); dm.textContent = '.0 ←';
+  const dp = btn('pfb', 'زوّد العلامات العشرية', () => paFmtDec(si, 1)); dp.textContent = '→ .00';
   const cl = btn('pfb x', 'امسح التنسيق', () => paFmtSet(si, null)); cl.textContent = 'مسح التنسيق';
   host.appendChild(bar);
 }
