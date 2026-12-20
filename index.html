@@ -2191,7 +2191,7 @@ function paCtxMenu(e, si, td) {
   }, true);
 })();
 function paShow0(it) {
-  PAcur = it.safety ? 's' : it.i;
+  PAcur = it.safety ? 's' : it.i; PAit = it;
   const m = $('paMain'); m.textContent = ''; m.scrollTop = 0;
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const hero = el('div', 'hero2'), hl = el('div');
@@ -2202,8 +2202,8 @@ function paShow0(it) {
   hero.appendChild(hl); m.appendChild(hero);
   if (it.safety) { paPrices(m, hl, el); paNav($('paQ').value); return; }
   const sh = PA.sheets[it.i], si = it.i;
-  const hb = el('div', 'hb'), rb = el('button', '', 'إعادة ضبط الشيت'); rb.type = 'button'; rb.onclick = () => { PAE.reset(si); delete PAnames[si]; delete PAhid[si]; if (PAhid.fmt) delete PAhid.fmt[si]; paSave(); paNav($('paQ').value); paShow(Object.assign({}, it, { t: PA.sheets[si].title })); };
-  const pb = el('button', '', '🖨 طباعة'); pb.type = 'button'; pb.onclick = () => printEl(tw, '@page{size:A4 portrait;margin:10mm}@media print{body.printing .prt-wrap table{width:100%!important}}', it.t);
+  const hb = el('div', 'hb'), rb = el('button', '', 'إعادة ضبط الشيت'); rb.type = 'button'; rb.onclick = () => { PAE.reset(si); delete PAnames[si]; delete PAhid[si]; if (PAhid.fmt) delete PAhid.fmt[si]; if (PAhid.mg) delete PAhid.mg[si]; paSave(); paNav($('paQ').value); paShow(Object.assign({}, it, { t: PA.sheets[si].title })); };
+  const pb = el('button', '', '🖨 طباعة'); pb.type = 'button'; pb.onclick = () => paPrintA4(tw, si, it);
   hb.append(pb, rb); hero.appendChild(hb);
   const hint = el('div', 'hint2');
   const tg = el('button', 'tgl', 'إظهار خانات الإدخال'); tg.type = 'button'; hint.appendChild(tg);
@@ -2213,7 +2213,7 @@ function paShow0(it) {
   hint.append(hm, hs); paFmtBar(hint, si); m.appendChild(hint); m.classList.toggle('hmode', PAhm);
   const tw = el('div', 'tw'), tb = document.createElement('table'); tb.dir = sh.rtl ? 'rtl' : 'ltr';
   tg.onclick = () => { tw.classList.toggle('hi'); tg.textContent = tw.classList.contains('hi') ? 'إخفاء خانات الإدخال' : 'إظهار خانات الإدخال'; };
-  tw.classList.add('pro'); const sp = paSplit(sh); paPro(sp.main, si, tb); tw.appendChild(tb);
+  tw.classList.add('pro'); const sp = paSplit(paMerged(sh, si)); paPro(sp.main, si, tb); tw.appendChild(tb);
   if (sp.side) {
     const wrap = el('div', 'pas'), sd = el('div', 'tw pro side'), t2 = document.createElement('table'); t2.dir = sh.rtl ? 'rtl' : 'ltr';
     sd.appendChild(el('div', 'sidet', 'حسابات مساعدة (خارج منطقة الطباعة)')); paPro(sp.side, si, t2); sd.appendChild(t2);
@@ -2268,17 +2268,17 @@ function paPro(sh, si, tb) {
     cols.forEach((cc, ci) => {
       if (ci < skip || occ.has(oi + ':' + ci)) return;
       const cl = byC[cc];
-      if (!cl) { const ft = document.createElement('td'); ft._c0 = cc; ft._cs0 = 1; if (o.rn != null) { ft.dataset.r = o.rn; ft.dataset.c = cc; ft.classList.add('emp'); ft.onclick = () => { paSelect(ft, si); editCell(ft, si, ''); }; } tr.appendChild(ft); return; }
+      if (!cl) { const ft = document.createElement('td'); ft._c0 = cc; ft._cs0 = 1; if (o.rn != null) { ft.dataset.r = o.rn; ft.dataset.c = cc; ft.classList.add('emp'); ft.onclick = () => editCell(ft, si, ''); } tr.appendChild(ft); return; }
       const cs = Math.max(1, Math.min(cl[3] || 1, nc - ci)), rs0 = cl[2] || 1;
       let rs = 1; if (rs0 > 1) { const last = domOf(cl[4] + rs0 - 1); rs = Math.max(1, last - oi + 1); }
       for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) if (a || b) occ.add((oi + a) + ':' + (ci + b));
       skip = ci + cs;
       const td = document.createElement('td'), s = sh.st[cl[1]], v = cl[0], isF = !!cl[6], r0 = cl[4], c0 = cl[5];
-      if (rs > 1) td.rowSpan = rs; if (cs > 1) td.colSpan = cs; td._c0 = cc; td._cs0 = cs;
+      if (rs > 1) td.rowSpan = rs; if (cs > 1) td.colSpan = cs; td._c0 = cc; td._cs0 = cs; td._rs0 = rs0;
       td.dataset.r = r0; td.dataset.c = c0; td._nf = s[9]; td._nd = 14;
       const cur = PAE.get(si, r0, c0); td.textContent = PAE.fmt(cur, s[9], 14);
       const num = typeof cur === 'number' || (PAE.isErr(cur) && PAE.has(si, r0, c0)), has = v !== '' || isF;
-      if (num) { td.classList.add('in'); td.title = isF ? 'خانة فيها معادلة: اضغط وعدّل الرقم، أو امسحه عشان ترجع للمعادلة' : 'اضغط لتعديل الرقم'; td.onclick = () => { paSelect(td, si); editCell(td, si, s[9]); }; }
+      if (num) { td.classList.add('in'); td.title = isF ? 'خانة فيها معادلة: اضغط وعدّل الرقم، أو امسحه عشان ترجع للمعادلة' : 'اضغط لتعديل الرقم'; td.onclick = () => editCell(td, si, s[9]); }
       else if (typeof cur === 'string' && cur !== '') { td.classList.add('te'); td.title = 'اضغط لتعديل النص (امسحه ترجع للأصل)'; td.onclick = () => editText(td, si); }
       else if (cur == null || cur === '') { td.classList.add('emp'); td.onclick = () => { paSelect(td, si); editCell(td, si, s[9]); }; }
       if (PAE.has(si, r0, c0)) td.classList.add('ed');
@@ -2306,6 +2306,7 @@ function paFmtApply(si) {
     const x = f[+td.dataset.r * 1000 + +td.dataset.c];
     td.style.backgroundColor = x && x.bg ? x.bg : ''; td.style.color = x && x.fg ? x.fg : ''; td.style.fontWeight = x && x.b ? '800' : '';
     td.classList.toggle('fx', !!(x && (x.bg || x.fg || x.b)));
+    if (td._al0 === undefined) td._al0 = td.style.textAlign; td.style.textAlign = x && x.al ? x.al : td._al0;
     // عدد العلامات العشرية (تقريب العرض بس، الحساب بيفضل بالرقم الكامل)
     if (td._nf0 === undefined && x && x.d != null) td._nf0 = td._nf || '';
     if (td._nf0 !== undefined && !(td.firstChild && /^(INPUT|TEXTAREA)$/.test(td.firstChild.tagName))) {
@@ -2329,6 +2330,47 @@ function paFmtSet(si, patch) {
   });
   paSave(); paFmtApply(si);
 }
+let PAit = null;
+// الدمج: PAhid.mg[si] = [[r1,c1,r2,c2] دمج، أو ['u', r, c] فك دمج خانة كانت مدموجة في الشيت الأصلي]
+function paMerged(sh, si) {
+  const L = PAhid.mg && PAhid.mg[si]; if (!L || !L.length) return sh;
+  let rows = sh.rows.map((r) => [r[0], r[1].map((c) => c.slice())]);
+  const find = (r, c) => { for (const rw of rows) for (const cl of rw[1]) if (cl[4] === r && cl[5] === c) return cl; return null; };
+  L.forEach((m) => {
+    if (m[0] === 'u') { const cl = find(m[1], m[2]); if (cl) { cl[2] = 1; cl[3] = 1; } return; }
+    const [r1, c1, r2, c2] = m; let st = null;
+    rows.forEach((rw) => { rw[1] = rw[1].filter((cl) => { const inR = cl[4] >= r1 && cl[4] <= r2 && cl[5] >= c1 && cl[5] <= c2; if (inR && st == null) st = cl[1]; return !inR || (cl[4] === r1 && cl[5] === c1); }); });
+    let tl = find(r1, c1);
+    if (!tl) {
+      tl = ['', st == null ? 1 : st, 1, 1, r1, c1];
+      let rw = rows.find((x) => x[1].some((cl) => cl[4] === r1));
+      if (!rw) { rw = [20, []]; const i = rows.findIndex((x) => x[1].length && x[1][0][4] > r1); if (i < 0) rows.push(rw); else rows.splice(i, 0, rw); }
+      rw[1].push(tl); rw[1].sort((a, b) => a[5] - b[5]);
+    }
+    tl[2] = r2 - r1 + 1; tl[3] = c2 - c1 + 1;
+  });
+  rows = rows.filter((rw) => rw[1].length);
+  return Object.assign({}, sh, { rows });
+}
+function paMerge(si, on) {
+  if (!PAfs || PAfs.si !== si) { alert('حدد الخانات الأول: دوس على أول خانة، وبعدين Shift + دوس على آخر خانة'); return; }
+  const sel = [...$('paMain').querySelectorAll('.pro td.fsel[data-r]')]; if (!sel.length) return;
+  let r1 = 1e9, c1 = 1e9, r2 = 0, c2 = 0;
+  sel.forEach((td) => { const r = +td.dataset.r, c = +td.dataset.c; r1 = Math.min(r1, r); c1 = Math.min(c1, c); r2 = Math.max(r2, r + (td._rs0 || 1) - 1); c2 = Math.max(c2, c + (td._cs0 || 1) - 1); });
+  PAhid.mg = PAhid.mg || {}; const L = (PAhid.mg[si] = PAhid.mg[si] || []);
+  if (on) {
+    if (r1 === r2 && c1 === c2) { alert('حدد أكتر من خانة عشان تدمجهم (Shift + دوس)'); return; }
+    const filled = sel.filter((td) => td.textContent.trim() && !(+td.dataset.r === r1 && +td.dataset.c === c1)).length;
+    if (filled && !confirm('الدمج هيسيب كلام أول خانة بس (زي الإكسيل). تكمّل؟')) return;
+    L.push([r1, c1, r2, c2]);
+  } else {
+    // شيل أي دمج عملته جوه التحديد، والدمج اللي جاي من الشيت نفسه يتفك
+    PAhid.mg[si] = L.filter((m) => m[0] === 'u' || m[2] < r1 || m[0] > r2 || m[3] < c1 || m[1] > c2);
+    sel.forEach((td) => { if ((td._rs0 || 1) > 1 || (td._cs0 || 1) > 1) PAhid.mg[si].push(['u', +td.dataset.r, +td.dataset.c]); });
+  }
+  PAfs = { si, r1, c1, r2: r1, c2: c1 };
+  paSave(); const pm = $('paMain'), y = pm.scrollTop, wy = window.scrollY; if (PAit) paShow(PAit); pm.scrollTop = y; window.scrollTo(0, wy);
+}
 function paFmtDec(si, delta) {
   if (!PAfs || PAfs.si !== si) { alert('دوس على خانة الأول (أو Shift + دوس عشان تحدد كذا خانة)'); return; }
   const f = paFmt(si);
@@ -2349,6 +2391,11 @@ function paFmtBar(host, si) {
   lab('لون الكلام');
   PA_INKS.forEach((c) => btn('psw ink', 'لون الكلام', () => paFmtSet(si, { fg: c === '#000000' ? null : c }), '--ink:' + c));
   const bb = btn('pfb', 'تقيل', () => { const f = paFmt(si), k = PAfs ? PAfs.r1 * 1000 + PAfs.c1 : -1; paFmtSet(si, { b: !(f[k] && f[k].b) }); }); bb.textContent = 'B';
+  lab('مكان الكلام');
+  [['يمين', 'right'], ['نص', 'center'], ['شمال', 'left']].forEach(([t, a]) => { const x = btn('pfb', 'خلّي الكلام ' + t + ' الخانة', () => paFmtSet(si, { al: a })); x.textContent = t; });
+  lab('الدمج');
+  const mg = btn('pfb', 'ادمج الخانات المحددة في خانة واحدة', () => paMerge(si, true)); mg.textContent = 'دمج';
+  const um = btn('pfb', 'فك دمج الخانات المحددة', () => paMerge(si, false)); um.textContent = 'فك الدمج';
   lab('العلامات العشرية');
   const dm = btn('pfb', 'قلّل العلامات العشرية (تقريب)', () => paFmtDec(si, -1)); dm.textContent = '.0 ←';
   const dp = btn('pfb', 'زوّد العلامات العشرية', () => paFmtDec(si, 1)); dp.textContent = '→ .00';
@@ -2364,6 +2411,22 @@ document.addEventListener('mousedown', (e) => {
   paFmtApply(si);
 }, true);
 document.addEventListener('click', (e) => { const td = e.target.closest && e.target.closest('#paMain .pro td[data-r]'); if (td && td._noEdit) { td._noEdit = false; e.preventDefault(); e.stopPropagation(); } }, true);
+// طباعة الشيت على ورقة A4 بالطول: الجدول بعرض الورقة، بالألوان، وخطوط زي الإكسيل
+const PA_A4_CSS = '@page{size:A4 portrait;margin:8mm}@media print{html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#fff!important}'
+  + 'body.printing .prt-wrap{padding:0!important;margin:0!important;background:#fff!important}'
+  + 'body.printing .prt-wrap .prt-h{font:800 15px Cairo,system-ui,sans-serif;text-align:center;margin:0 0 6px;color:#000}'
+  + 'body.printing .prt-wrap .tw{border:0!important;box-shadow:none!important;border-radius:0!important;overflow:visible!important;padding:0!important;background:#fff!important}'
+  + 'body.printing .prt-wrap table{width:100%!important;min-width:0!important;table-layout:fixed!important;border-collapse:collapse!important;border-spacing:0!important}'
+  + 'body.printing .prt-wrap td{font-size:11.5px!important;line-height:1.45!important;padding:5px 5px!important;border:1px solid #777!important;border-radius:0!important;box-shadow:none!important;overflow-wrap:anywhere!important}'
+  + 'body.printing .prt-wrap td.c-ttl{font-size:11px!important;padding:5px!important}'
+  + 'body.printing .prt-wrap tr.sp td{height:4px!important;border:0!important}'
+  + 'body.printing .prt-wrap tr{break-inside:avoid;page-break-inside:avoid}}';
+function paPrintA4(tw, si, it) {
+  printEl(tw, PA_A4_CSS, it.t);
+  const w = document.querySelector('.prt-wrap'); if (!w) return;
+  w.querySelectorAll('td.fsel').forEach((x) => x.classList.remove('fsel'));
+  const h = document.createElement('div'); h.className = 'prt-h'; h.textContent = (PAnames[si] || it.t); w.prepend(h);
+}
 function paSplit(sh) {
   if (!/رابطة|سطحية|برابخ|البرابخ|^عربه|^\(عربه/.test(sh.title)) return { main: sh, side: null };
   let best = null; sh.rows.forEach((r) => r[1].forEach((c) => { if (c[0] !== '' && c[3] > 1 && (!best || c[3] > best[3])) best = c; }));
