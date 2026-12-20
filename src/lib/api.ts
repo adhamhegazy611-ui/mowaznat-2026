@@ -30,6 +30,8 @@ export interface SignupRequest {
 
 export interface BoqRow { office_id: string; est_no: string | null; company: string | null; project_no: string | null; project_name: string | null; value: number | null; status: string | null; status_date: string | null; updated_at: string | null; battalion: string | null; mz_id: number | null; received_at: string }
 export interface BoqSyncInfo { token: string; updated_at: string; last_push_at: string | null; last_push_rows: number | null }
+export interface ConsRow { id?: number; seq: number | null; project: string; battalion: string | null; self_st: string | null; budget_st: string | null; drawings_st: string | null; reviewer: string | null; notes: string | null; updated_at?: string; updated_by?: string | null; bat_tokens?: string[] }
+export interface ConsMeta { title: string | null; as_of: string | null; updated_at?: string }
 export interface Api {
   getSession(): Promise<Session | null>
   signIn(email: string, password: string): Promise<void>
@@ -63,6 +65,12 @@ export interface Api {
   listBoq(): Promise<BoqRow[]>
   boqSyncInfo(): Promise<BoqSyncInfo | null>
   boqRotateToken(): Promise<string>
+  /** موقف المشاريع في الاستشاري (التعديل لأدهم بس) */
+  listCons(): Promise<{ rows: ConsRow[]; meta: ConsMeta | null; canEdit: boolean }>
+  saveCons(r: ConsRow): Promise<void>
+  deleteCons(id: number): Promise<void>
+  saveConsMeta(m: ConsMeta): Promise<void>
+  replaceCons(rows: ConsRow[]): Promise<void>
 
   /** ربط أسماء المشاريع في شيت المقايسات المتوقفة بمشاريع الموقع (null = تجاهل) */
   listAliases(): Promise<Map<string, number | null>>
@@ -207,6 +215,25 @@ function supabaseApi(sb: SupabaseClient): Api {
     },
     async rejectSignup() {},
 
+    async listCons() {
+      const rows = must(await sb.from('cons_status').select('*').order('seq', { ascending: true, nullsFirst: false }).order('id')) as ConsRow[]
+      const meta = (must(await sb.from('cons_meta').select('title,as_of,updated_at').eq('id', 1)) as ConsMeta[])[0] ?? null
+      const ce = await sb.rpc('cons_editor')
+      return { rows, meta, canEdit: ce.data === true }
+    },
+    async saveCons(r) {
+      const row = { seq: r.seq, project: r.project, battalion: r.battalion, self_st: r.self_st, budget_st: r.budget_st, drawings_st: r.drawings_st, reviewer: r.reviewer, notes: r.notes }
+      if (r.id) must(await sb.from('cons_status').update(row).eq('id', r.id).select('id'))
+      else must(await sb.from('cons_status').insert(row).select('id'))
+    },
+    async deleteCons(id) { must(await sb.from('cons_status').delete().eq('id', id).select('id')) },
+    async saveConsMeta(m) { must(await sb.from('cons_meta').upsert({ id: 1, title: m.title, as_of: m.as_of, updated_at: new Date().toISOString() }).select('id')) },
+    async replaceCons(rows) {
+      must(await sb.from('cons_status').delete().gt('id', 0).select('id'))
+      for (let i = 0; i < rows.length; i += 200) {
+        must(await sb.from('cons_status').insert(rows.slice(i, i + 200).map((r) => ({ seq: r.seq, project: r.project, battalion: r.battalion, self_st: r.self_st, budget_st: r.budget_st, drawings_st: r.drawings_st, reviewer: r.reviewer, notes: r.notes }))).select('id'))
+      }
+    },
     async listBoq() {
       const out: BoqRow[] = []
       for (let from = 0; ; from += 1000) {
@@ -428,6 +455,11 @@ function demoApi(): Api {
       return [{ id: 'demo', email: 'demo@mowazanat', full_name: 'وضع تجريبي', role: 'admin', battalions: null }]
     },
     async setRole() {},
+    async listCons() { return { rows: [], meta: null, canEdit: false } },
+    async saveCons() {},
+    async deleteCons() {},
+    async saveConsMeta() {},
+    async replaceCons() {},
     async listBoq() { return [] },
     async boqSyncInfo() { return null },
     async boqRotateToken() { return '' },

@@ -762,3 +762,45 @@ table.sheet { font-size: 13.5px; }
 .boq-kv { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px 10px; align-items: center; font-size: 13.5px; }
 .boq-kv > span:nth-child(3n+1) { color: var(--ink-3); font-weight: 600; }
 .boq-kv code { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; direction: ltr; text-align: left; overflow-wrap: anywhere; font-size: 12.5px; }
+
+/* ================= موقف المشاريع في الاستشاري ================= */
+.cs-meta { font-size: 13.5px; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
+.cs-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.cs-stat { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface-2); display: flex; flex-direction: column; gap: 6px; }
+.cs-stat b { font-size: 14px; }
+.cs-stat span { font-size: 12.5px; color: var(--ink-3); font-weight: 600; }
+.cs-stat em { font-style: normal; } .cs-stat em.ok { color: #15803d; } .cs-stat em.run { color: #b54708; }
+.cs-bar { height: 8px; border-radius: 99px; background: #e5e9e4; overflow: hidden; display: flex; }
+.cs-bar i { display: block; height: 100%; } .cs-bar i.ok { background: #22a05a; } .cs-bar i.run { background: #f5a524; }
+.cs-filters { display: flex; gap: 10px; flex-wrap: wrap; }
+.cs-filters label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.cs-filters select { height: 34px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; padding: 0 8px; font: inherit; font-weight: 600; }
+.cs-wrap { overflow: auto; max-height: calc(100vh - 230px); }
+.cs-t { min-width: 1100px; }
+.cs-t td, .cs-t th { white-space: normal; vertical-align: middle; }
+.cs-t thead th { position: sticky; top: 0; z-index: 2; padding: 11px 10px; background: var(--head); }
+.cs-t td.c-text { min-width: 280px; line-height: 1.6; }
+.cs-t td.cs-bat { min-width: 110px; color: var(--ink-2); font-weight: 700; }
+.cs-t td.cs-rev { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.cs-t td.cs-notes { min-width: 260px; font-size: 13px; color: var(--ink-2); white-space: pre-wrap; line-height: 1.6; }
+.cs-t tr.cs-ed { cursor: pointer; }
+.cs-pill { display: inline-block; border-radius: 8px; padding: 3px 10px; font-size: 12.5px; font-weight: 800; white-space: nowrap; }
+.cs-pill.ok { background: #e3f4e8; color: #15803d; }
+.cs-pill.run { background: #fff4d6; color: #a15c00; }
+.cs-pill.note { background: #eef2ff; color: #3730a3; white-space: normal; }
+.cs-pill.none { color: #b8bfb6; font-weight: 600; }
+.cs-form { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.cs-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ink-2); grid-column: span 4; }
+.cs-form label.w1 { grid-column: span 1; } .cs-form label.w2 { grid-column: span 2; } .cs-form label.w3 { grid-column: span 3; }
+.cs-form input, .cs-form textarea { border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; font: inherit; font-weight: 500; }
+.cs-quick { display: flex; gap: 6px; flex-wrap: wrap; }
+.cs-quick button { border: 1px solid var(--line-strong); background: #fff; border-radius: 99px; padding: 3px 12px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.cs-quick button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+@media (max-width: 700px) { .cs-stats { grid-template-columns: 1fr; } .cs-form { grid-template-columns: 1fr 1fr; } .cs-form label, .cs-form label.w3 { grid-column: 1 / -1; } }
+.cs-wrap { background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.cs-t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+.cs-t th { text-align: right; color: var(--ink-2); font-weight: 700; font-size: 12.5px; border-bottom: 1px solid var(--line); }
+.cs-t td { padding: 9px 10px; border-bottom: 1px solid #eef0ed; }
+.cs-t td.c-seq { color: var(--ink-3); font-size: 12.5px; width: 36px; }
+.cs-t td.c-text { font-weight: 700; }
+.cs-t tbody tr:hover td { background: #f6faf7; }
