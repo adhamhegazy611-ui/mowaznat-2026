@@ -33,8 +33,6 @@ export default function ConsPage({ toast }: { toast: (m: string) => void }) {
   const [cq, setCq] = useState<Record<CK, string>>({ project: '', battalion: '', reviewer: '' })
   const [openQ, setOpenQ] = useState<CK | null>(null)
   const [bat, setBat] = useState('')
-  const [rev, setRev] = useState('')
-  const [sf, setSf] = useState<Record<string, '' | Tone>>({})
   const [edit, setEdit] = useState<ConsRow | null>(null)
   const [metaEdit, setMetaEdit] = useState(false)
 
@@ -46,21 +44,13 @@ export default function ConsPage({ toast }: { toast: (m: string) => void }) {
     ;(rows ?? []).forEach((r) => (r.bat_tokens ?? []).forEach((t) => { if (t === 'الفوج' || /^[1-9]\d+$/.test(t)) m.set(t, (m.get(t) ?? 0) + 1) }))
     return [...m.entries()].filter(([, n]) => n > 0).sort((a, b) => (a[0] === 'الفوج' ? -1 : b[0] === 'الفوج' ? 1 : +a[0] - +b[0]))
   }, [rows])
-  const revs = useMemo(() => {
-    const m = new Map<string, number>()
-    ;(rows ?? []).forEach((r) => reviewers(r.reviewer).forEach((x) => m.set(x, (m.get(x) ?? 0) + 1)))
-    return [...m.entries()].sort((a, b) => b[1] - a[1])
-  }, [rows])
-
   const shown = useMemo(() => {
     const nq = { project: normalize(cq.project), battalion: normalize(cq.battalion), reviewer: normalize(cq.reviewer) }
     const has = (v: string | null, k: CK) => !nq[k] || normalize(v ?? '').includes(nq[k]) || (k === 'battalion' && /^\d+$/.test(cq.battalion.trim()) && (v ?? '').includes(cq.battalion.trim()))
     return (rows ?? []).filter((r) =>
       (!bat || (r.bat_tokens ?? []).includes(bat)) &&
-      (!rev || reviewers(r.reviewer).includes(rev)) &&
-      STAGES.every((s) => !sf[s.k] || (sf[s.k] === 'run' ? ['run', 'note'].includes(tone(r[s.k])) : tone(r[s.k]) === sf[s.k])) &&
       has(r.project, 'project') && has(r.battalion, 'battalion') && has(r.reviewer, 'reviewer'))
-  }, [rows, cq, bat, rev, sf])
+  }, [rows, cq, bat])
 
   const importXlsx = async (f: File) => {
     try {
@@ -126,20 +116,6 @@ export default function ConsPage({ toast }: { toast: (m: string) => void }) {
         <div className="pt-chips">
           <button className={!bat ? 'on' : ''} onClick={() => setBat('')}>كل الكتايب</button>
           {bats.map(([b, n]) => <button key={b} className={bat === b ? 'on' : ''} onClick={() => setBat(bat === b ? '' : b)}>{batLabel(b)} <i>{n}</i></button>)}
-        </div>
-        <div className="cs-filters">
-          {STAGES.map((s) => (
-            <label key={s.k}>{s.label}
-              <select value={sf[s.k] ?? ''} onChange={(e) => setSf({ ...sf, [s.k]: e.target.value as Tone })}>
-                <option value="">الكل</option><option value="ok">تم</option><option value="run">جاري</option><option value="none">فاضي</option>
-              </select>
-            </label>
-          ))}
-          <label>المراجع
-            <select value={rev} onChange={(e) => setRev(e.target.value)}>
-              <option value="">الكل</option>{revs.map(([r, n]) => <option key={r} value={r}>{r} ({n})</option>)}
-            </select>
-          </label>
         </div>
       </div>
 
