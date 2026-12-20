@@ -878,6 +878,20 @@ body:not(.in) footer{color:#6f84a6}
 #qt .hkv{display:grid;grid-template-columns:minmax(110px,max-content) 1fr;gap:6px 14px;font-size:14px}
 #qt .hkv span{opacity:.75}
 #qt .hsug{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(148,163,184,.18)}
+
+/* تنسيق الخانات زي الإكسيل */
+#pa .pfmt{display:flex;flex-wrap:wrap;align-items:center;gap:5px;background:#fff;border:1px solid #e1e6da;border-radius:10px;padding:5px 10px;margin-inline-start:auto}
+#pa .pfmt .pfl{font-size:12px;font-weight:700;color:#5d6855;margin-inline:6px 2px}
+#pa .pfmt .psw{width:20px;height:20px;border-radius:5px;border:1px solid #c9cfc0;cursor:pointer;padding:0}
+#pa .pfmt .psw.ink{background:#fff!important;position:relative}
+#pa .pfmt .psw.ink:after{content:"A";position:absolute;inset:0;display:grid;place-items:center;font-weight:900;font-size:13px;color:var(--ink);text-shadow:0 0 1px #888}
+#pa .pfmt .psw:hover{transform:scale(1.15)}
+#pa .pfmt .pfb{border:1px solid #c9cfc0;background:#fff;border-radius:6px;font:inherit;font-weight:900;font-size:13px;padding:1px 9px;cursor:pointer}
+#pa .pfmt .pfb.x{font-weight:700;font-size:12px;color:#8f2a22}
+#pa .pro td.emp{cursor:cell}
+#pa .pro td.emp:hover{box-shadow:inset 0 0 0 1px #9aa092}
+#pa .pro td.fsel{box-shadow:inset 0 0 0 2px #1a73e8!important}
+#pa .pro td.fx[class*=c-pl-]{border-color:#fff}
 </style>
 <style id="apps2">
 #apps{max-width:1120px;margin:0 auto}
@@ -2035,7 +2049,7 @@ function editCell(td, si, nf) {
   if (td.firstChild && td.firstChild.tagName === 'INPUT') return;
   const r = +td.dataset.r, c = +td.dataset.c, tb = td.closest('table');
   const old = PAE.get(si, r, c), uf = PAE.uf(si, r, c);
-  const inp = document.createElement('input'); inp.type = 'text'; inp.inputMode = 'text'; inp.dir = 'ltr'; inp.className = 'pfi';
+  const inp = document.createElement('input'); inp.type = 'text'; inp.inputMode = 'text'; inp.dir = 'auto'; inp.className = 'pfi';
   inp.title = 'اكتب رقم، أو = وبعدها معادلة (مثلاً =F5*H5+100) واضغط على الخانات عشان تضيفها';
   inp.value = uf ? '=' + uf : typeof old !== 'number' ? '' : (nf || '').includes('%') ? String(Math.round(old * 1e6) / 1e4) + '%' : String(Math.round(old * 1e6) / 1e6);
   td.textContent = ''; td.appendChild(inp); inp.focus(); inp.select(); PAfe = { inp, td };
@@ -2062,7 +2076,7 @@ function editCell(td, si, nf) {
         if (!isNaN(v) && /^-?[\d.]+%?$/.test(t)) {
           if ((nf || '').includes('%') && (t.endsWith('%') || Math.abs(v) >= 1)) v = v / 100;
           PAE.set(si, r, c, v);
-        }
+        } else PAE.set(si, r, c, inp.value.trim());
       }
     }
     td.textContent = ''; paRefresh(tb, si); if (commit) paSave();
@@ -2173,7 +2187,7 @@ function paShow0(it) {
   hero.appendChild(hl); m.appendChild(hero);
   if (it.safety) { paPrices(m, hl, el); paNav($('paQ').value); return; }
   const sh = PA.sheets[it.i], si = it.i;
-  const hb = el('div', 'hb'), rb = el('button', '', 'إعادة ضبط الشيت'); rb.type = 'button'; rb.onclick = () => { PAE.reset(si); delete PAnames[si]; delete PAhid[si]; paSave(); paNav($('paQ').value); paShow(Object.assign({}, it, { t: PA.sheets[si].title })); };
+  const hb = el('div', 'hb'), rb = el('button', '', 'إعادة ضبط الشيت'); rb.type = 'button'; rb.onclick = () => { PAE.reset(si); delete PAnames[si]; delete PAhid[si]; if (PAhid.fmt) delete PAhid.fmt[si]; paSave(); paNav($('paQ').value); paShow(Object.assign({}, it, { t: PA.sheets[si].title })); };
   const pb = el('button', '', '🖨 طباعة'); pb.type = 'button'; pb.onclick = () => printEl(tw, '@page{size:A4 portrait;margin:10mm}@media print{body.printing .prt-wrap table{width:100%!important}}', it.t);
   hb.append(pb, rb); hero.appendChild(hb);
   const hint = el('div', 'hint2');
@@ -2181,7 +2195,7 @@ function paShow0(it) {
   const hm = el('button', 'tgl', PAhm ? 'إنهاء وضع الإخفاء' : 'إخفاء صف/عمود'); hm.type = 'button'; hm.title = 'اضغط على أي خانة واختار تخفي صفها أو عمودها (أو كليك يمين على الخانة)';
   hm.onclick = () => { PAhm = !PAhm; hm.textContent = PAhm ? 'إنهاء وضع الإخفاء' : 'إخفاء صف/عمود'; m.classList.toggle('hmode', PAhm); };
   const hs = el('button', 'tgl hshow', ''); hs.type = 'button'; hs.onclick = () => { delete PAhid[si]; paSave(); paHideApply(si); };
-  hint.append(hm, hs); m.appendChild(hint); m.classList.toggle('hmode', PAhm);
+  hint.append(hm, hs); paFmtBar(hint, si); m.appendChild(hint); m.classList.toggle('hmode', PAhm);
   const tw = el('div', 'tw'), tb = document.createElement('table'); tb.dir = sh.rtl ? 'rtl' : 'ltr';
   tg.onclick = () => { tw.classList.toggle('hi'); tg.textContent = tw.classList.contains('hi') ? 'إخفاء خانات الإدخال' : 'إظهار خانات الإدخال'; };
   tw.classList.add('pro'); const sp = paSplit(sh); paPro(sp.main, si, tb); tw.appendChild(tb);
@@ -2190,7 +2204,7 @@ function paShow0(it) {
     sd.appendChild(el('div', 'sidet', 'حسابات مساعدة (خارج منطقة الطباعة)')); paPro(sp.side, si, t2); sd.appendChild(t2);
     wrap.appendChild(sd); wrap.appendChild(tw); m.appendChild(wrap);
   } else m.appendChild(tw);
-  paHideApply(si); paNav($('paQ').value);
+  paHideApply(si); paFmtApply(si); paNav($('paQ').value);
 }
 
 function paSoft(hex) {
@@ -2239,7 +2253,7 @@ function paPro(sh, si, tb) {
     cols.forEach((cc, ci) => {
       if (ci < skip || occ.has(oi + ':' + ci)) return;
       const cl = byC[cc];
-      if (!cl) { const ft = document.createElement('td'); ft._c0 = cc; ft._cs0 = 1; tr.appendChild(ft); return; }
+      if (!cl) { const ft = document.createElement('td'); ft._c0 = cc; ft._cs0 = 1; if (o.rn != null) { ft.dataset.r = o.rn; ft.dataset.c = cc; ft.classList.add('emp'); ft.onclick = () => { paSelect(ft, si); editCell(ft, si, ''); }; } tr.appendChild(ft); return; }
       const cs = Math.max(1, Math.min(cl[3] || 1, nc - ci)), rs0 = cl[2] || 1;
       let rs = 1; if (rs0 > 1) { const last = domOf(cl[4] + rs0 - 1); rs = Math.max(1, last - oi + 1); }
       for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) if (a || b) occ.add((oi + a) + ':' + (ci + b));
@@ -2251,6 +2265,7 @@ function paPro(sh, si, tb) {
       const num = typeof cur === 'number' || (PAE.isErr(cur) && PAE.has(si, r0, c0)), has = v !== '' || isF;
       if (num) { td.classList.add('in'); td.title = isF ? 'خانة فيها معادلة: اضغط وعدّل الرقم، أو امسحه عشان ترجع للمعادلة' : 'اضغط لتعديل الرقم'; td.onclick = () => { paSelect(td, si); editCell(td, si, s[9]); }; }
       else if (typeof cur === 'string' && cur !== '') { td.classList.add('te'); td.title = 'اضغط لتعديل النص (امسحه ترجع للأصل)'; td.onclick = () => editText(td, si); }
+      else if (cur == null || cur === '') { td.classList.add('emp'); td.onclick = () => { paSelect(td, si); editCell(td, si, s[9]); }; }
       if (PAE.has(si, r0, c0)) td.classList.add('ed');
       let role = paRole(s, cs, nc); if (pk && ['hd', 'dk', 'ttl', 'p', 'b'].includes(role)) role = pk; let k = 'p';
       if (role === 'hd' || role === 'dk' || role === 'ttl') k = hdrow ? 'h1' : (role === 'ttl' && has ? 'ttl' : (has || cs > 1 ? 'h2' : 'p'));
@@ -2264,6 +2279,56 @@ function paPro(sh, si, tb) {
     tb.appendChild(tr);
   });
 }
+/* ===== تنسيق الخانات زي الإكسيل: لون الخانة، لون الكلام، تقيل =====
+   التنسيق بيتحفظ مع باقي تعديلات الشيت (جوه PAhid.fmt) فبيتحفظ في المشروع وبيرجع بالـ تراجع */
+let PAfs = null; // التحديد: { si, r1, c1, r2, c2 }
+const PA_FILLS = ['#ffffff', '#fff59d', '#ffe0b2', '#ffcdd2', '#c8e6c9', '#bbdefb', '#e1bee7', '#e0e0e0', '#3f5a2a', '#0f2747'];
+const PA_INKS = ['#000000', '#c62828', '#1565c0', '#2e7d32', '#ef6c00', '#ffffff'];
+function paFmt(si) { PAhid.fmt = PAhid.fmt || {}; return (PAhid.fmt[si] = PAhid.fmt[si] || {}); }
+function paFmtApply(si) {
+  const f = (PAhid.fmt && PAhid.fmt[si]) || {};
+  $('paMain').querySelectorAll('.pro td[data-r]').forEach((td) => {
+    const x = f[+td.dataset.r * 1000 + +td.dataset.c];
+    td.style.backgroundColor = x && x.bg ? x.bg : ''; td.style.color = x && x.fg ? x.fg : ''; td.style.fontWeight = x && x.b ? '800' : '';
+    td.classList.toggle('fx', !!(x && (x.bg || x.fg || x.b)));
+    const s = PAfs && PAfs.si === si, r = +td.dataset.r, c = +td.dataset.c;
+    td.classList.toggle('fsel', !!(s && r >= Math.min(PAfs.r1, PAfs.r2) && r <= Math.max(PAfs.r1, PAfs.r2) && c >= Math.min(PAfs.c1, PAfs.c2) && c <= Math.max(PAfs.c1, PAfs.c2)));
+  });
+}
+function paFmtSet(si, patch) {
+  if (!PAfs || PAfs.si !== si) { alert('دوس على خانة الأول (أو Shift + دوس عشان تحدد كذا خانة)'); return; }
+  const f = paFmt(si);
+  $('paMain').querySelectorAll('.pro td.fsel[data-r]').forEach((td) => {
+    const k = +td.dataset.r * 1000 + +td.dataset.c;
+    if (patch === null) { delete f[k]; return; }
+    const x = Object.assign({}, f[k] || {});
+    Object.entries(patch).forEach(([a, v]) => { if (v == null || v === false) delete x[a]; else x[a] = v; });
+    if (x.bg === '#ffffff') delete x.bg; if (x.fg === '#000000' && !x.bg) delete x.fg;
+    if (Object.keys(x).length) f[k] = x; else delete f[k];
+  });
+  paSave(); paFmtApply(si);
+}
+function paFmtBar(host, si) {
+  const bar = document.createElement('div'); bar.className = 'pfmt';
+  const lab = (t) => { const e = document.createElement('span'); e.className = 'pfl'; e.textContent = t; bar.appendChild(e); };
+  const btn = (cls, title, fn, style) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.title = title; if (style) b.style.cssText = style; b.onmousedown = (e) => e.preventDefault(); b.onclick = fn; bar.appendChild(b); return b; };
+  lab('لون الخانة');
+  PA_FILLS.forEach((c) => btn('psw', c === '#ffffff' ? 'من غير لون' : 'لوّن الخانة', () => paFmtSet(si, { bg: c === '#ffffff' ? null : c }), 'background:' + c));
+  lab('لون الكلام');
+  PA_INKS.forEach((c) => btn('psw ink', 'لون الكلام', () => paFmtSet(si, { fg: c === '#000000' ? null : c }), '--ink:' + c));
+  const bb = btn('pfb', 'تقيل', () => { const f = paFmt(si), k = PAfs ? PAfs.r1 * 1000 + PAfs.c1 : -1; paFmtSet(si, { b: !(f[k] && f[k].b) }); }); bb.textContent = 'B';
+  const cl = btn('pfb x', 'امسح التنسيق', () => paFmtSet(si, null)); cl.textContent = 'مسح التنسيق';
+  host.appendChild(bar);
+}
+// اختيار الخانات: دوسة = خانة واحدة، Shift + دوسة = من الخانة الأولى لحد دي
+document.addEventListener('mousedown', (e) => {
+  const td = e.target.closest && e.target.closest('#paMain .pro td[data-r]'); if (!td || PAfe || PAhm || PAcur == null || PAcur === 's') return;
+  const si = PAcur, r = +td.dataset.r, c = +td.dataset.c;
+  if (e.shiftKey && PAfs && PAfs.si === si) { e.preventDefault(); PAfs.r2 = r; PAfs.c2 = c; td._noEdit = true; }
+  else PAfs = { si, r1: r, c1: c, r2: r, c2: c };
+  paFmtApply(si);
+}, true);
+document.addEventListener('click', (e) => { const td = e.target.closest && e.target.closest('#paMain .pro td[data-r]'); if (td && td._noEdit) { td._noEdit = false; e.preventDefault(); e.stopPropagation(); } }, true);
 function paSplit(sh) {
   if (!/رابطة|سطحية|برابخ|البرابخ|^عربه|^\(عربه/.test(sh.title)) return { main: sh, side: null };
   let best = null; sh.rows.forEach((r) => r[1].forEach((c) => { if (c[0] !== '' && c[3] > 1 && (!best || c[3] > best[3])) best = c; }));
