@@ -824,3 +824,14 @@ table.sheet { font-size: 13.5px; }
 .cs-pill.none { color: #c3c9c4; }
 .cs-t td.cs-rev { color: #4b5a52; font-size: 12.5px; line-height: 1.7; }
 .cs-t td.cs-notes { color: #5b6862; font-size: 12.5px; line-height: 1.7; max-width: 420px; }
+
+/* موقف الاستشاري: السيرش في عناوين الأعمدة */
+.cs-t th.cs-qh{cursor:pointer;user-select:none;white-space:nowrap}
+.cs-t th.cs-qh:hover{background:#eef5f0;color:#2f5d3a}
+.cs-t th.cs-qh .cs-qi{font-size:11px;opacity:.45;margin-inline-start:4px}
+.cs-t th.cs-qh:hover .cs-qi,.cs-t th.cs-qh.on .cs-qi{opacity:1}
+.cs-t th.cs-qh.on{color:#2f5d3a;background:#e6f2ea}
+.cs-t th.cs-qh em{display:inline-flex;align-items:center;gap:4px;margin-inline-start:6px;font-style:normal;font-weight:700;font-size:11.5px;background:#fff;border:1px solid #b9d6c2;border-radius:99px;padding:1px 4px 1px 8px;color:#2f5d3a}
+.cs-t th.cs-qh em button,.cs-qin button{border:0;background:none;cursor:pointer;color:#8a958c;font-size:14px;line-height:1;padding:0 2px}
+.cs-qin{display:inline-flex;align-items:center;gap:2px;background:#fff;border:1.5px solid #2f7d4a;border-radius:9px;padding:2px 6px;min-width:150px}
+.cs-qin input{border:0;outline:0;background:none;font:inherit;font-size:12.5px;font-weight:600;width:100%;min-width:0;padding:3px 2px}

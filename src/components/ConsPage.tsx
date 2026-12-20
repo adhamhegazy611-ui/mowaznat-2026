@@ -15,6 +15,7 @@ const STAGES: { k: 'self_st' | 'budget_st' | 'drawings_st'; label: string }[] = 
   { k: 'budget_st', label: 'الموازنة' },
   { k: 'drawings_st', label: 'اللوحات' },
 ]
+type CK = 'project' | 'battalion' | 'reviewer'
 const day = (s: string | null | undefined) => (s ? s.slice(0, 10).split('-').reverse().join('/') : '')
 const batLabel = (t: string) => (t === 'الفوج' ? 'الفوج' : 'ك ' + t)
 const reviewers = (r: string | null) => (r ?? '').split(/\n|،|,/).map((x) => x.trim()).filter(Boolean)
@@ -29,7 +30,8 @@ export default function ConsPage({ toast }: { toast: (m: string) => void }) {
   const [rows, setRows] = useState<ConsRow[] | null>(null)
   const [meta, setMeta] = useState<ConsMeta | null>(null)
   const [canEdit, setCanEdit] = useState(false)
-  const [q, setQ] = useState('')
+  const [cq, setCq] = useState<Record<CK, string>>({ project: '', battalion: '', reviewer: '' })
+  const [openQ, setOpenQ] = useState<CK | null>(null)
   const [bat, setBat] = useState('')
   const [rev, setRev] = useState('')
   const [sf, setSf] = useState<Record<string, '' | Tone>>({})
@@ -51,19 +53,14 @@ export default function ConsPage({ toast }: { toast: (m: string) => void }) {
   }, [rows])
 
   const shown = useMemo(() => {
-    const nq = normalize(q)
+    const nq = { project: normalize(cq.project), battalion: normalize(cq.battalion), reviewer: normalize(cq.reviewer) }
+    const has = (v: string | null, k: CK) => !nq[k] || normalize(v ?? '').includes(nq[k]) || (k === 'battalion' && /^\d+$/.test(cq.battalion.trim()) && (v ?? '').includes(cq.battalion.trim()))
     return (rows ?? []).filter((r) =>
       (!bat || (r.bat_tokens ?? []).includes(bat)) &&
       (!rev || reviewers(r.reviewer).includes(rev)) &&
       STAGES.every((s) => !sf[s.k] || (sf[s.k] === 'run' ? ['run', 'note'].includes(tone(r[s.k])) : tone(r[s.k]) === sf[s.k])) &&
-      (!nq || normalize([r.project, r.battalion, r.reviewer, r.notes, r.self_st, r.budget_st, r.drawings_st].filter(Boolean).join(' ')).includes(nq)))
-  }, [rows, q, bat, rev, sf])
-
-  const stat = (k: 'self_st' | 'budget_st' | 'drawings_st') => {
-    const c = { ok: 0, run: 0, none: 0 }
-    shown.forEach((r) => { const t = tone(r[k]); if (t === 'ok') c.ok++; else if (t === 'none') c.none++; else c.run++ })
-    return c
-  }
+      has(r.project, 'project') && has(r.battalion, 'battalion') && has(r.reviewer, 'reviewer'))
+  }, [rows, cq, bat, rev, sf])
 
   const importXlsx = async (f: File) => {
     try {
@@ -93,6 +90,21 @@ export default function ConsPage({ toast }: { toast: (m: string) => void }) {
     } catch (e) { toast('تعذّر قراءة الشيت: ' + (e as Error).message) }
   }
 
+  // العنوان نفسه هو السيرش: دوس على «المشروع» أو «الكتيبة» أو «المراجع» واكتب
+  const qh = (k: CK, label: string) => (
+    <th className={'cs-qh' + (cq[k] ? ' on' : '')} onClick={() => openQ !== k && setOpenQ(k)}>
+      {openQ === k ? (
+        <span className="cs-qin">
+          <input autoFocus value={cq[k]} placeholder={'دوّر في ' + label + '…'} onChange={(e) => setCq({ ...cq, [k]: e.target.value })}
+            onKeyDown={(e) => { if (e.key === 'Escape' || e.key === 'Enter') setOpenQ(null) }} onBlur={() => setOpenQ(null)} />
+          {cq[k] && <button type="button" onMouseDown={(e) => { e.preventDefault(); setCq({ ...cq, [k]: '' }); setOpenQ(null) }}>×</button>}
+        </span>
+      ) : (
+        <>{label} <span className="cs-qi">🔍</span>{cq[k] && <em>«{cq[k]}» <button type="button" onClick={(e) => { e.stopPropagation(); setCq({ ...cq, [k]: '' }) }}>×</button></em>}</>
+      )}
+    </th>
+  )
+
   return (
     <div className="cs">
       <div className="ptg-top">
@@ -111,19 +123,6 @@ export default function ConsPage({ toast }: { toast: (m: string) => void }) {
             {canEdit && <button className="btn small ghost" onClick={() => setMetaEdit(true)}>✏️</button>}
           </div>
         )}
-        <div className="cs-stats">
-          {STAGES.map((s) => {
-            const c = stat(s.k), n = c.ok + c.run + c.none || 1
-            return (
-              <div key={s.k} className="cs-stat">
-                <b>{s.label}</b>
-                <div className="cs-bar"><i className="ok" style={{ width: (c.ok / n) * 100 + '%' }} /><i className="run" style={{ width: (c.run / n) * 100 + '%' }} /></div>
-                <span><em className="ok">تم {c.ok}</em> · <em className="run">جاري {c.run}</em> · <em>فاضي {c.none}</em></span>
-              </div>
-            )
-          })}
-        </div>
-        <input className="pt-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 دوّر باسم المشروع أو الكتيبة أو الملاحظات…" />
         <div className="pt-chips">
           <button className={!bat ? 'on' : ''} onClick={() => setBat('')}>كل الكتايب</button>
           {bats.map(([b, n]) => <button key={b} className={bat === b ? 'on' : ''} onClick={() => setBat(bat === b ? '' : b)}>{batLabel(b)} <i>{n}</i></button>)}
@@ -147,7 +146,7 @@ export default function ConsPage({ toast }: { toast: (m: string) => void }) {
       {rows == null ? <div className="card"><div className="spinner">جاري التحميل…</div></div> : (
         <div className="cs-wrap">
           <table className="cs-t">
-            <thead><tr><th>م</th><th>المشروع</th><th>الكتيبة</th><th className="c-st">أعمال الذاتي</th><th className="c-st">الموازنة</th><th className="c-st">اللوحات</th><th>المراجع</th><th>ملاحظات</th></tr></thead>
+            <thead><tr><th>م</th>{qh('project', 'المشروع')}{qh('battalion', 'الكتيبة')}<th className="c-st">أعمال الذاتي</th><th className="c-st">الموازنة</th><th className="c-st">اللوحات</th>{qh('reviewer', 'المراجع')}<th>ملاحظات</th></tr></thead>
             <tbody>
               {shown.map((r) => (
                 <tr key={r.id} className={canEdit ? 'cs-ed' : undefined} onClick={() => canEdit && setEdit(r)}>
