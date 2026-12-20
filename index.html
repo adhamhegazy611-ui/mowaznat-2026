@@ -2413,18 +2413,20 @@ document.addEventListener('mousedown', (e) => {
 document.addEventListener('click', (e) => { const td = e.target.closest && e.target.closest('#paMain .pro td[data-r]'); if (td && td._noEdit) { td._noEdit = false; e.preventDefault(); e.stopPropagation(); } }, true);
 // طباعة الشيت على ورقة A4 بالطول: الجدول بعرض الورقة، بالألوان، وخطوط زي الإكسيل
 const PA_A4_CSS = '@page{size:A4 portrait;margin:8mm}@media print{html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#fff!important}'
-  + 'body.printing .prt-wrap{padding:0!important;margin:0!important;background:#fff!important}'
+  + 'body.printing .prt-wrap{padding:0!important;margin:0!important;background:#fff!important;width:auto!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important}body.printing .prt-wrap .tw,body.printing .prt-wrap .pas{width:100%!important;max-width:100%!important;min-width:0!important;margin:0!important;box-sizing:border-box!important}'
   + 'body.printing .prt-wrap .prt-h{font:800 15px Cairo,system-ui,sans-serif;text-align:center;margin:0 0 6px;color:#000}'
   + 'body.printing .prt-wrap .tw{border:0!important;box-shadow:none!important;border-radius:0!important;overflow:visible!important;padding:0!important;background:#fff!important}'
-  + 'body.printing .prt-wrap table{width:100%!important;min-width:0!important;table-layout:fixed!important;border-collapse:collapse!important;border-spacing:0!important}'
-  + 'body.printing .prt-wrap td{font-size:11.5px!important;line-height:1.45!important;padding:5px 5px!important;border:1px solid #777!important;border-radius:0!important;box-shadow:none!important;overflow-wrap:anywhere!important}'
+  + 'body.printing .prt-wrap table{width:calc(100% - 4px)!important;margin:0 2px!important;min-width:0!important;table-layout:fixed!important;border-collapse:collapse!important;border-spacing:0!important;border:1px solid #777!important}'
+  + 'body.printing .prt-wrap td,html body.printing #pa.prt-wrap td{outline:0!important;font-size:10.5px!important;line-height:1.45!important;padding:4px 4px!important;border:1px solid #777!important;border-radius:0!important;box-shadow:none!important;overflow-wrap:anywhere!important}'
   + 'body.printing .prt-wrap td.c-ttl{font-size:11px!important;padding:5px!important}'
   + 'body.printing .prt-wrap tr.sp td{height:4px!important;border:0!important}'
   + 'body.printing .prt-wrap tr{break-inside:avoid;page-break-inside:avoid}}';
 function paPrintA4(tw, si, it) {
   printEl(tw, PA_A4_CSS, it.t);
   const w = document.querySelector('.prt-wrap'); if (!w) return;
-  w.querySelectorAll('td.fsel').forEach((x) => x.classList.remove('fsel'));
+  // من غير مربعات التعديل/التحديد (البرتقالي والأزرق) في الورقة
+  w.querySelectorAll('td').forEach((x) => { x.classList.remove('fsel', 'ed', 'sel', 'src', 'tgt', 'chg', 'in', 'emp'); x.style.outline = 'none'; x.style.boxShadow = 'none'; });
+  w.querySelectorAll('.tw').forEach((x) => x.classList.remove('hi'));
   const h = document.createElement('div'); h.className = 'prt-h'; h.textContent = (PAnames[si] || it.t); w.prepend(h);
 }
 function paSplit(sh) {
