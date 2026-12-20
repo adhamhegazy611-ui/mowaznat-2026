@@ -975,6 +975,27 @@ body.shell #apps .card:hover{box-shadow:0 0 0 1px var(--ol2),0 14px 30px rgba(40
 body.shell #apps .card:before{background:var(--ol)}
 body.shell #apps .card .ic{background:var(--olbg);color:var(--ol);box-shadow:none}
 body.shell #apps .card h2{color:var(--tx)}body.shell #apps .card p{color:var(--mut2)}
+/* بانر طرق فوق الكروت + كروت أنضف */
+body.shell #apps .hero{position:relative;overflow:hidden;border-radius:20px;padding:38px 36px;margin:0 0 30px;min-height:170px;display:flex;flex-direction:column;justify-content:center;background:linear-gradient(270deg,rgba(28,36,20,.94) 0,rgba(28,36,20,.78) 38%,rgba(28,36,20,.15) 100%),url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 1200 260%22 preserveAspectRatio=%22xMidYMid slice%22%3E%3Crect width=%221200%22 height=%22260%22 fill=%22%2356663f%22/%3E%3Cg fill=%22none%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M-50 230 C 250 200, 420 120, 640 110 S 1000 150, 1250 40%22 stroke=%22%234a5638%22 stroke-width=%2278%22/%3E%3Cpath d=%22M-50 230 C 250 200, 420 120, 640 110 S 1000 150, 1250 40%22 stroke=%22%23d9dfcc%22 stroke-opacity=%22.55%22 stroke-width=%2274%22/%3E%3Cpath d=%22M-50 230 C 250 200, 420 120, 640 110 S 1000 150, 1250 40%22 stroke=%22%233a4530%22 stroke-width=%2270%22/%3E%3Cpath d=%22M-50 230 C 250 200, 420 120, 640 110 S 1000 150, 1250 40%22 stroke=%22%23e9c46a%22 stroke-opacity=%22.8%22 stroke-width=%222.5%22 stroke-dasharray=%2222 18%22/%3E%3Cpath d=%22M300 -40 C 360 80, 520 180, 700 230 S 1000 300, 1250 280%22 stroke=%22%234a5638%22 stroke-width=%2262%22/%3E%3Cpath d=%22M300 -40 C 360 80, 520 180, 700 230 S 1000 300, 1250 280%22 stroke=%22%23d9dfcc%22 stroke-opacity=%22.55%22 stroke-width=%2258%22/%3E%3Cpath d=%22M300 -40 C 360 80, 520 180, 700 230 S 1000 300, 1250 280%22 stroke=%22%233a4530%22 stroke-width=%2254%22/%3E%3Cpath d=%22M300 -40 C 360 80, 520 180, 700 230 S 1000 300, 1250 280%22 stroke=%22%23f4f6ef%22 stroke-opacity=%22.8%22 stroke-width=%222.5%22 stroke-dasharray=%2222 18%22/%3E%3Cpath d=%22M-50 60 C 150 90, 260 160, 330 260%22 stroke=%22%234a5638%22 stroke-width=%2252%22/%3E%3Cpath d=%22M-50 60 C 150 90, 260 160, 330 260%22 stroke=%22%23d9dfcc%22 stroke-opacity=%22.55%22 stroke-width=%2248%22/%3E%3Cpath d=%22M-50 60 C 150 90, 260 160, 330 260%22 stroke=%22%233a4530%22 stroke-width=%2244%22/%3E%3Cpath d=%22M-50 60 C 150 90, 260 160, 330 260%22 stroke=%22%23f4f6ef%22 stroke-opacity=%22.8%22 stroke-width=%222.5%22 stroke-dasharray=%2222 18%22/%3E%3C/g%3E%3C/svg%3E") center/cover no-repeat;box-shadow:0 14px 34px rgba(40,55,25,.22)}
+body.shell #apps .hero h1{color:#fff;font-size:28px;margin:0 0 6px;text-shadow:none}
+body.shell #apps .hero p{color:#d8e0c8;font-size:15px;margin:0}
+body.shell #apps .card:before{display:none}
+body.shell #apps .card{border:1px solid #e3e8dc;border-radius:16px;box-shadow:0 1px 2px rgba(40,55,25,.04),0 6px 18px rgba(40,55,25,.05)}
+body.shell #apps .card:hover{border-color:#b9c7a3;box-shadow:0 2px 4px rgba(40,55,25,.06),0 16px 32px rgba(40,55,25,.12)}
+body.shell #apps .card .ic{background:linear-gradient(145deg,#6b7f4b,#4b5a33);color:#fff;width:54px;height:54px;flex-basis:54px;border-radius:14px}
+body.shell #apps .card .ic svg{width:26px;height:26px}
+body.shell #apps .card .go{width:30px;height:30px;flex-basis:30px;background:transparent;border:1px solid #dfe5d6;font-size:15px}
+body.shell #apps .sec{font-size:13.5px;font-weight:800;color:#4b5a33}
+@media (max-width:700px){body.shell #apps .hero{padding:26px 22px;min-height:130px}body.shell #apps .hero h1{font-size:22px}}
+/* ترتيب كروت الأنظمة: الأنظمة 2×2، الأدوات 3 جنب بعض، وكلهم نفس الطول */
+body #apps .grid.g-sys{grid-template-columns:repeat(2,minmax(0,1fr))}
+body #apps .grid.g-tools{grid-template-columns:repeat(3,minmax(0,1fr))}
+body #apps .card{min-height:108px}
+body #apps .card h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body #apps .card p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:900px){body #apps .grid.g-tools{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:700px){body #apps .grid.g-sys,body #apps .grid.g-tools{grid-template-columns:1fr}}
+
 body.shell #apps .card .go{background:var(--olbg);color:var(--ol)}body.shell #apps .card:hover .go{background:var(--ol);color:#fff}
 body.shell footer{color:var(--mut2)}
 #sbTg{display:none}
@@ -1289,7 +1310,7 @@ body:not(.in) footer{color:#6b7462}
 <main id="apps" class="hidden">
   <div class="hero"><h1>اختار النظام اللي عايز تدخل عليه</h1><p>كل الأنظمة في مكان واحد</p></div>
   <h3 class="sec">الأنظمة</h3>
-  <div class="grid">
+  <div class="grid g-sys">
     <a class="card c1" href="https://mo2ysaaat.vercel.app/" data-sso>
       <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l1 2h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3z"/><path d="M9 3v3h6V3"/><path d="M8 11h8M8 15h8M8 19h5"/></svg></div>
       <div class="tx"><h2>متابعة المقايسات</h2><p>استلام وتسليم المقايسات</p></div>
@@ -1302,7 +1323,7 @@ body:not(.in) footer{color:#6b7462}
     </a>
     <a class="card c2" href="https://mowaznat-2026.vercel.app/?view=cons" data-sso>
       <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12l1.5 1.5L13 11M9 17h6"/></svg></div>
-      <div class="tx"><h2>موقف المشاريع في الاستشاري</h2><p>موقف مراجعة الموازنات (الذاتي، الموازنة، اللوحات)</p></div>
+      <div class="tx"><h2>موقف المشاريع في الاستشاري</h2><p>الذاتي والموازنة واللوحات</p></div>
       <div class="go" aria-hidden="true">←</div>
     </a>
     <a class="card c3" href="https://hagz-moraga3a.vercel.app/" data-sso>
@@ -1312,7 +1333,7 @@ body:not(.in) footer{color:#6b7462}
     </a>
   </div>
   <div id="toolsSec" hidden><h3 class="sec">أدوات المكتب</h3>
-  <div class="grid">
+  <div class="grid g-tools">
     <a class="card c6" id="hubCard" href="#" hidden>
       <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8M8 16h5"/></svg></div>
       <div class="tx"><h2>المشاريع</h2><p>ملفات المشروع في مكان واحد</p></div>
