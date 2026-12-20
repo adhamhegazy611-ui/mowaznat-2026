@@ -19,6 +19,7 @@ import type { QuickKey } from './lib/util'
 type Page = 'projects' | 'summary' | 'boq' | 'cons' | 'history' | 'admin'
 const ROLE_AR = { admin: 'مدير', editor: 'محرر', viewer: 'مشاهد' } as const
 
+const STANDALONE = new URLSearchParams(window.location.search).get('view')
 const pageFromHash = (): Page => {
   const h = window.location.hash.replace('#', '') as Page
   return ['projects', 'summary', 'boq', 'cons', 'history', 'admin'].includes(h) ? h : 'projects'
@@ -164,6 +165,23 @@ export default function App() {
   const canEdit = session.role === 'admin' || session.role === 'editor'
   const isAdmin = session.role === 'admin'
 
+  // «موقف المشاريع في الاستشاري» بيتفتح لوحده (تاب منفصل في البوابة): ?view=cons
+  if (STANDALONE === 'cons')
+    return (
+      <>
+        <header className="topbar">
+          <a className="portal-back" href="https://tasmemat.vercel.app/" title="رجوع لبوابة الأنظمة">→ البوابة</a>
+          <div className="brand"><span className="logo">س</span>موقف المشاريع في الاستشاري</div>
+          <div className="user">
+            <span className="who">{session.name}</span>
+            <button onClick={() => api.signOut().then(loadSession)}>خروج</button>
+          </div>
+        </header>
+        <main><ConsPage toast={toast} /></main>
+        {toastMsg && <div className="toast">{toastMsg}</div>}
+      </>
+    )
+
   return (
     <>
       <header className="topbar">
@@ -178,7 +196,6 @@ export default function App() {
           <button className={page === 'projects' ? 'active' : ''} onClick={() => go('projects')}>مشروعات الطرق</button>
           <button className={page === 'summary' ? 'active' : ''} onClick={() => go('summary')}>الملخص</button>
           <button className={page === 'boq' ? 'active' : ''} onClick={() => go('boq')}>موقف المقايسات</button>
-          <button className={page === 'cons' ? 'active' : ''} onClick={() => go('cons')}>موقف المشاريع في الاستشاري</button>
           {canEdit && <button className={page === 'history' ? 'active' : ''} onClick={() => go('history')}>سجل التعديلات</button>}
           {isAdmin && (
             <button className={page === 'admin' ? 'active' : ''} onClick={() => go('admin')}>الإدارة</button>
