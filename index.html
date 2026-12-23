@@ -1475,13 +1475,14 @@ async function loadAdmin(uid) {
   if (err) { setTimeout(() => sb.auth.getSession().then(({ data: d }) => d.session && loadAdmin(d.session.user.id)), 5000); return; }
   IS_ADMIN = !!(data && data.role === 'admin');
   IS_QT = !!(IS_ADMIN && ['adham_hegazy33', 'tasmemat2026'].includes(data.username));
-  IS_OWNER = !!(IS_ADMIN && data.username === 'adham_hegazy33'); // حصر الكميات لحساب أدهم حجازي وحساب التصميمات
-  $('reqBtn').classList.toggle('hidden', !IS_ADMIN);
+  // إدارة الحسابات (الطلبات، كلمات السر) لحساب أدهم حجازي بس، مش لأي أدمن تاني
+  IS_OWNER = !!(IS_ADMIN && data.username === 'adham_hegazy33');
+  $('reqBtn').classList.toggle('hidden', !IS_OWNER);
   $('paCard').hidden = !IS_ADMIN;
   $('qtCard').hidden = !IS_QT; if (!IS_QT && !IS_ADMIN) closeQT();
   $('hubCard').hidden = !IS_ADMIN;
   $('toolsSec').hidden = $('paCard').hidden && $('qtCard').hidden && $('hubCard').hidden;
-  if (IS_ADMIN) refreshReqs();
+  if (IS_OWNER) refreshReqs();
 }
 async function getReqs() {
   const { data, error } = await sb.from('signup_requests').select('user_id,username,created_at').eq('status', 'pending').order('created_at');
