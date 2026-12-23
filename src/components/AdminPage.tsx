@@ -8,13 +8,14 @@ import BoqSync from './BoqSync'
 
 const ROLE_AR: Record<Role, string> = { admin: 'مدير (كل الصلاحيات)', editor: 'محرر (إضافة وتعديل)', viewer: 'مشاهد (عرض فقط)' }
 
-export default function AdminPage({ reviewers, projects, reloadReviewers, reloadProjects, toast, me }: {
+export default function AdminPage({ reviewers, projects, reloadReviewers, reloadProjects, toast, me, owner }: {
   reviewers: Reviewer[]
   projects: Project[]
   reloadReviewers: () => void
   reloadProjects: () => void
   toast: (m: string) => void
   me: string
+  owner: boolean // حساب أدهم حجازي: هو بس اللي يدير الحسابات وتوكن الربط
 }) {
   const [users, setUsers] = useState<Profile[] | null>(null)
   const [newName, setNewName] = useState('')
@@ -27,7 +28,7 @@ export default function AdminPage({ reviewers, projects, reloadReviewers, reload
 
   const loadUsers = () => api.listProfiles().then(setUsers).catch((e) => toast(e.message))
   useEffect(() => {
-    void loadUsers()
+    if (owner) void loadUsers()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -47,7 +48,7 @@ export default function AdminPage({ reviewers, projects, reloadReviewers, reload
         <h1>الإدارة</h1>
       </div>
       <DriveSync toast={toast} reload={reloadProjects} />
-      <BoqSync toast={toast} />
+      {owner && <BoqSync toast={toast} />}
       <ImportStopped projects={projects} toast={toast} reload={reloadProjects} />
       <div className="two">
         <div className="card">
@@ -111,6 +112,7 @@ export default function AdminPage({ reviewers, projects, reloadReviewers, reload
           </form>
         </div>
 
+        {owner && (
         <div className="card">
           <h3>المستخدمين والصلاحيات</h3>
           {DEMO ? (
@@ -140,6 +142,7 @@ export default function AdminPage({ reviewers, projects, reloadReviewers, reload
             وتختار الكتايب اللي يشوف مشاريعها. المدير بيشوف كل المشاريع دايماً.
           </p>
         </div>
+        )}
       </div>
     </>
   )
