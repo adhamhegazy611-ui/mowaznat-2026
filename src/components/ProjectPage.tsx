@@ -158,10 +158,8 @@ export default function ProjectPage({ project: p, projects, reviewers, canEdit, 
                 <FilesChip kind="pa" files={of('pa')} canDl={canEdit} label="تحليل السعر" onErr={toast} />
               </div>
             )}
-            {p.file_path && (
-              isUrl(p.file_path)
-                ? <a className="pp-file" href={p.file_path} target="_blank" rel="noopener noreferrer"><span className="fi">🔗</span><span>تفاصيل المشروع</span></a>
-                : <button className="pp-file" onClick={() => { copyText(p.file_path!); toast('اتنسخ مسار الملف ✓') }}><span className="fi">📁</span><span>{p.file_path.split(/[\\/]/).pop()}</span><small>نسخ المسار</small></button>
+            {p.file_path && isUrl(p.file_path) && (
+              <a className="pp-file" href={p.file_path} target="_blank" rel="noopener noreferrer"><span className="fi">🔗</span><span>تفاصيل المشروع</span></a>
             )}
           </div>
         </section>

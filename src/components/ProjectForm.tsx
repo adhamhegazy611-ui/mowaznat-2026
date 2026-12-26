@@ -312,28 +312,7 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
               <fieldset>
                 <legend>الملف والملاحظات</legend>
                 <div className="grid">
-                  <Field {...fp('file_path')} wide>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <input
-                        type="text"
-                        className="ltr"
-                        value={d.file_path ?? ''}
-                        readOnly={ro}
-                        onChange={(e) => set('file_path', e.target.value || null)}
-                        placeholder="الصق لينك الملف (Google Drive أو OneDrive) — Excel أو PDF"
-                      />
-                      {d.file_path && isUrl(d.file_path) && (
-                        <a className="btn small" href={d.file_path.trim()} target="_blank" rel="noopener noreferrer">
-                          فتح
-                        </a>
-                      )}
-                      {d.file_path && !isUrl(d.file_path) && (
-                        <button type="button" className="btn small" onClick={() => copyText(d.file_path!)}>
-                          نسخ
-                        </button>
-                      )}
-                    </div>
-                  </Field>
+                  {/* خانة «تفاصيل المشروع» (مسار الملف على الجهاز) اتشالت من الموازنات بطلب أدهم */}
                   <div className="field wide">
                     <div className="lab">شيت الموازنة (Excel)<span className="x">بيظهر في «تفاصيل المشروع» كلينك «فتح الشيت»</span></div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>

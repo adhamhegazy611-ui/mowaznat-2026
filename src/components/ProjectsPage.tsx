@@ -180,21 +180,8 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
             </a>
           )
         }
-        return withPdf(v ? (
-          <div className="path" title={v as string}>
-            <span>{String(v).split(/[\\/]/).pop()}</span>
-            <button
-              className="copy"
-              onClick={(e) => {
-                e.stopPropagation()
-                copyText(v as string)
-                toast('اتنسخ مسار الملف ✓')
-              }}
-            >
-              نسخ
-            </button>
-          </div>
-        ) : null)
+        // مسار الملف على الجهاز (\\192.168…) مش بيتعرض خالص
+        return withPdf(null)
       }
       case 'longtext':
         return v ? <div className="clamp" title={v as string}>{v as string}</div> : null
