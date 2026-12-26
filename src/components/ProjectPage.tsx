@@ -128,8 +128,6 @@ export default function ProjectPage({ project: p, projects, reviewers, canEdit, 
         <section className="card pp-card pp-nums">
           <h2>الأرقام</h2>
           <div className="pp-n">
-            <div><span>شامل (مليون)</span><b>{p.total_incl != null ? fmtNum(p.total_incl) : '—'}</b></div>
-            <div><span>غير شامل (مليون)</span><b>{p.total_excl != null ? fmtNum(p.total_excl) : '—'}</b></div>
             <div><span>مقايسات تم تسليمها</span><b>{p.delivered_count ?? '—'}</b></div>
             <div className={p.stopped_count ? 'warn' : ''}><span>مقايسات متوقفة</span><b>{p.stopped_count ?? '—'}</b></div>
           </div>

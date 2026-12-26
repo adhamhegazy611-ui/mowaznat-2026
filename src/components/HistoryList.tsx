@@ -1,4 +1,4 @@
-import { COLUMNS } from '../lib/columns'
+import { COLUMNS, VALUE_KEYS } from '../lib/columns'
 import type { HistoryEntry } from '../lib/types'
 
 const ACT: Record<string, string> = { insert: 'إضافة مشروع', update: 'تعديل', delete: 'حذف مشروع' }
@@ -31,7 +31,7 @@ export default function HistoryList({ items, showProject = true }: { items: Hist
           {h.action === 'update' && h.changes && (
             <div className="ch">
               {Object.entries(h.changes)
-                .filter(([k]) => k !== 'updated_at' && k !== 'sheet_path' && k !== 'pdf_path' && k !== 'pa_path')
+                .filter(([k]) => k !== 'updated_at' && k !== 'sheet_path' && k !== 'pdf_path' && k !== 'pa_path' && !VALUE_KEYS.includes(k))
                 .map(([k, [o, n]]) => (
                   <div key={k}>
                     <b>{fieldLabel(k)}:</b> <del>{show(o)}</del> ← <ins>{show(n)}</ins>

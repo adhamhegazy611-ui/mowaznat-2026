@@ -74,8 +74,6 @@ export default function SummaryPage({ projects, reviewers, onPick, onQuick, canE
         {canEdit && <Card k="المقايسات المتوقفة" v={t.stopped} onClick={() => onQuick('stopped')} />}
         {canEdit && <Card k="مقايسات تم تسليمها" v={t.delivered} onClick={() => onQuick('delivered')} />}
         <Card k="الموازنة موجودة" v={t.budgetFound} of={t.count} onClick={() => onQuick('budget')} />
-        <Card k="شامل (مليون)" v={fmtNum(t.incl, 1)} onClick={() => onQuick('incl')} />
-        <Card k="غير شامل (مليون)" v={fmtNum(t.excl, 1)} onClick={() => onQuick('excl')} />
       </div>
 
       <div className="section-title"><h2>تفاصيل الكتايب</h2></div>
@@ -157,7 +155,6 @@ function GroupTable({ rows, first, onPick, full }: { rows: Row[]; first: string;
             <th>ذاتي ✓</th>
             <th>عقود ✓</th>
             <th>الموازنة موجودة</th>
-            <th>شامل (مليون)</th>
           </tr>
         </thead>
         <tbody>
@@ -172,7 +169,6 @@ function GroupTable({ rows, first, onPick, full }: { rows: Row[]; first: string;
               <td>{r.marks.st_self}</td>
               <td>{r.marks.st_contracts}</td>
               <td>{r.budgetFound}</td>
-              <td>{fmtNum(r.incl, 1)}</td>
             </tr>
           ))}
         </tbody>

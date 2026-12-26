@@ -109,7 +109,6 @@ export default function ProjectsTabs({ projects, reviewers, canEdit, isAdmin, to
                     {p.blocked_on && <span className="ptg-blk" title={p.blocked_on}>⏸ {p.blocked_on}</span>}
                     <span className="ptg-foot">
                       <span>{done.toLocaleString('ar-EG')} من ٤ مراحل</span>
-                      {p.total_incl != null && <b>{fmtNum(p.total_incl)} مليون</b>}
                     </span>
                   </a>
                 )

@@ -304,8 +304,6 @@ export default function ProjectForm({ initial, reviewers, projects, canEdit, isA
                     />
                   </Field>
                   <Field {...fp('budget_status')}>{txt('budget_status', 'dl-bud')}</Field>
-                  <Field {...fp('total_incl')}>{num('total_incl')}</Field>
-                  <Field {...fp('total_excl')}>{num('total_excl')}</Field>
                 </div>
               </fieldset>
 

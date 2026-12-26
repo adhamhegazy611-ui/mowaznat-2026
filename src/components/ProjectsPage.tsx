@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { COLUMNS, COLOR_LIGHT, emptyProject, type Column, type FieldKey } from '../lib/columns'
+import { COLUMNS, COLOR_LIGHT, VALUE_KEYS, emptyProject, type Column, type FieldKey } from '../lib/columns'
 import type { Mark, Project, Reviewer } from '../lib/types'
 import { BLANK, QUICK_LABEL, quickPass, type QuickKey, computeTotals, copyText, displayValue, fmtDate, fmtNum, loadPref, normalize, savePref } from '../lib/util'
 import { isUrl, fileKind } from '../lib/files'
@@ -42,7 +42,7 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
 
   // حسابات الكتايب (عرض بس): من غير أعمدة المقايسات المتوقفة واللي تم تسليمها
   const RO_HIDE = canEdit ? [] : ['stopped_count', 'delivered_count']
-  const visible = COLUMNS.filter((c) => !hidden.includes(c.key) && !RO_HIDE.includes(c.key))
+  const visible = COLUMNS.filter((c) => !hidden.includes(c.key) && !RO_HIDE.includes(c.key) && !VALUE_KEYS.includes(c.key))
   // لو عمود «ك» ظاهر: المشاريع بتتقسم مجموعات (عنوان لكل كتيبة) بدل الخانة المدموجة على الجنب
   const grouped = visible.some((c) => c.key === 'battalion')
   const cols = grouped ? visible.filter((c) => c.key !== 'battalion') : visible
@@ -222,7 +222,6 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
         <Kpi k="لوحات ✓" v={kpi.marks.st_drawings} of={kpi.count} q="st_drawings" quick={quick} setQuick={setQuick} />
         <Kpi k="موازنة ✓" v={kpi.marks.st_budget} of={kpi.count} q="st_budget" quick={quick} setQuick={setQuick} />
         <Kpi k="الموازنة موجودة" v={kpi.budgetFound} of={kpi.count} q="budget" quick={quick} setQuick={setQuick} />
-        <Kpi k="شامل (مليون)" v={fmtNum(kpi.incl, 1)} q="incl" quick={quick} setQuick={setQuick} />
       </div>
 
       <div className="toolbar">
@@ -320,14 +319,12 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
               const span = batSpan.get(p.id) ?? 1
               const head = grouped && span > 0 && p.battalion ? (() => {
                 const g = rows.slice(rows.indexOf(p), rows.indexOf(p) + span)
-                const sum = g.reduce((a, x) => a + (Number(x.total_incl) || 0), 0)
                 return (
                   <tr key={'g' + p.id} className="grp">
                     <td colSpan={cols.length}>
                       <span className="grp-in">
                         <b>{p.battalion}</b>
                         <span>{span.toLocaleString('ar-EG')} مشروع</span>
-                        {sum > 0 && <span>شامل {fmtNum(Math.round(sum * 10) / 10)} مليون</span>}
                       </span>
                     </td>
                   </tr>
@@ -405,7 +402,7 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
           <div className="pop" style={{ width: 340, top: colsMenu.bottom + 4, left: Math.max(8, Math.min(colsMenu.left, window.innerWidth - 348)) }}>
             <div style={{ fontWeight: 800, marginBottom: 8 }}>الأعمدة الظاهرة</div>
             <div className="cols-menu">
-              {COLUMNS.filter((c) => c.key !== 'sort_order' && c.key !== 'name' && !RO_HIDE.includes(c.key)).map((c) => (
+              {COLUMNS.filter((c) => c.key !== 'sort_order' && c.key !== 'name' && !RO_HIDE.includes(c.key) && !VALUE_KEYS.includes(c.key)).map((c) => (
                 <label key={c.key}>
                   <input type="checkbox" checked={!hidden.includes(c.key)} onChange={(e) => setColHidden(c.key, !e.target.checked)} />
                   {c.label}

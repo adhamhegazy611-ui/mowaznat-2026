@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type SyncEntry } from '../lib/api'
-import { COLUMNS } from '../lib/columns'
+import { COLUMNS, VALUE_KEYS } from '../lib/columns'
 
 const when = (s: string) => new Date(s).toLocaleString('ar-EG', { weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 const LABEL: Record<string, string> = Object.fromEntries(COLUMNS.map((c) => [c.key, c.label]))
@@ -19,7 +19,7 @@ export function RunDetails({ e }: { e: SyncEntry }) {
   const st = e.stats
   if (!st || (!st.changes && !st.added)) return <p className="sc-note">{e.summary} — التفاصيل مش متسجلة للتحديث ده (بتتسجل من أول التحديث الجاي).</p>
   const added = st.added ?? []
-  const real = (st.changes ?? []).filter((c) => c.f.length || c.col?.length)
+  const real = (st.changes ?? []).filter((c) => c.f.some(([k]) => !VALUE_KEYS.includes(k)) || c.col?.length)
   const onlyOrder = (st.changes ?? []).length - real.length
   if (!added.length && !real.length)
     return <p className="sc-note">✓ مفيش أي تغيير — الموقع مطابق للشيت.{onlyOrder ? ` (${onlyOrder.toLocaleString('ar-EG')} مشروع اتغير ترتيبهم بس)` : ''}</p>
@@ -38,7 +38,7 @@ export function RunDetails({ e }: { e: SyncEntry }) {
             <div className="sc-proj" key={i}>
               <div className="sc-name">{c.n}{c.s ? <span> — {c.s}</span> : null}</div>
               <table className="sc-tbl"><tbody>
-                {c.f.map(([k, a, b]) => (
+                {c.f.filter(([k]) => !VALUE_KEYS.includes(k)).map(([k, a, b]) => (
                   <tr key={k}><th>{LABEL[k] ?? k}</th><td className="sc-old">{val(a)}</td><td className="sc-arrow">←</td><td className="sc-newv">{val(b)}</td></tr>
                 ))}
                 {c.col?.length ? <tr><th>اللون</th><td colSpan={3}>اتغير لون {c.col.map((k) => LABEL[k] ?? k).join('، ')}</td></tr> : null}

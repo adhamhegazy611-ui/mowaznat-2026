@@ -15,6 +15,9 @@ export interface Column {
 }
 
 // نفس ترتيب أعمدة الشيت بالظبط (A → Y)
+/** قيم الموازنات (شامل / غير شامل) مش بتتعرض في أي مكان في الموقع بطلب أدهم — بتفضل في البيانات بس */
+export const VALUE_KEYS: string[] = ['total_incl', 'total_excl']
+
 export const COLUMNS: Column[] = [
   { key: 'sort_order', label: 'م', kind: 'seq', width: 52, excel: 'A' },
   { key: 'name', label: 'بيان الاعمال', kind: 'text', width: 300, excel: 'B' },
