@@ -56,8 +56,8 @@ export default function ProjectPage({ project: p, projects, reviewers, canEdit, 
 
   const openSheet = () => {
     if (!p.sheet_path) return
-    if (canEdit) openSheetEditable(p.sheet_path, p.sheet_name)
-    else viewSheet(p.sheet_path, p.sheet_name)
+    if (canEdit) openSheetEditable(p.sheet_path, p.sheet_name, p.name)
+    else viewSheet(p.sheet_path, p.sheet_name, false, p.name)
   }
   const goJump = (name: string) => {
     const t = projects.find((x) => x.name.trim() === name.trim())

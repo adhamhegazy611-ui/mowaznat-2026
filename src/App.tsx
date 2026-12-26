@@ -110,7 +110,7 @@ export default function App() {
     if (!p) return toast('المشروع ده مش موجود في الموازنات')
     if (!p.sheet_path) return toast('«' + p.name + '» ملوش شيت موازنة مرفوع')
     const ed = session.role === 'admin' || session.role === 'editor'
-    if (ed) openSheetEditable(p.sheet_path, p.sheet_name); else viewSheet(p.sheet_path, p.sheet_name)
+    if (ed) openSheetEditable(p.sheet_path, p.sheet_name, p.name); else viewSheet(p.sheet_path, p.sheet_name, false, p.name)
   }, [session, projects, toast])
 
   useEffect(() => {

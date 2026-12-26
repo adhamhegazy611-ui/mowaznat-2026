@@ -1,8 +1,35 @@
 // لينك ملف المشروع (Google Drive / OneDrive / أي لينك): بيتعرض زرار يفتح الملف
 import { api } from './api'
 
-/** بيفتح شيت الموازنة المرفوع: لينك مؤقت (10 دقايق) بينزّل الملف باسمه الأصلي فيفتح على Excel */
-export async function openSheet(path: string, name?: string | null) {
+const XL_MIME: Record<string, string> = {
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
+  xls: 'application/vnd.ms-excel',
+}
+/** اسم ملف ينفع على الويندوز والموبايل: من غير الحروف الممنوعة ومن غير مسافات زيادة */
+export const safeFileName = (s: string) =>
+  s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'موازنة'
+
+/** بيفتح شيت الموازنة المرفوع: بينزّل الملف. لو فيه title (اسم المشروع) الملف بينزل باسم المشروع
+ *  وبنوع Excel مظبوط (xlsx) عشان يفتح على Excel على الموبايل والكمبيوتر */
+export async function openSheet(path: string, name?: string | null, title?: string | null) {
+  if (title) {
+    try {
+      const ext = (/\.(xlsx|xlsm|xls)$/i.exec(path)?.[1] || /\.(xlsx|xlsm|xls)$/i.exec(name || '')?.[1] || 'xlsx').toLowerCase()
+      const r = await fetch(await api.sheetUrl(path, '', false), { cache: 'no-store' })
+      if (!r.ok) throw new Error(String(r.status))
+      const blob = new Blob([await r.arrayBuffer()], { type: XL_MIME[ext] || XL_MIME.xlsx })
+      const u = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = u
+      a.download = safeFileName(title) + '.' + ext
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(u), 60000)
+      return
+    } catch { /* لو حصلت مشكلة نرجع للطريقة القديمة */ }
+  }
   const url = await api.sheetUrl(path, name || '')
   const a = document.createElement('a')
   a.href = url

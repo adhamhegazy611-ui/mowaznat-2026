@@ -163,7 +163,7 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
               onClick={(e) => {
                 e.preventDefault()
                 e.stopPropagation()
-                if (canEdit) openSheetEditable(p.sheet_path!, p.sheet_name); else viewSheet(p.sheet_path!, p.sheet_name)
+                if (canEdit) openSheetEditable(p.sheet_path!, p.sheet_name, p.name); else viewSheet(p.sheet_path!, p.sheet_name, false, p.name)
               }}>
               <span className="fi">XLS</span>فتح الشيت
             </a>

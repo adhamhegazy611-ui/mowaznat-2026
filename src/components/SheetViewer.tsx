@@ -138,7 +138,7 @@ export async function loadSheets(buf: ArrayBuffer, name: string): Promise<Sheet[
   return out
 }
 
-function Viewer({ path, name, dl, onClose }: { path: string; name: string; dl: boolean; onClose: () => void }) {
+function Viewer({ path, name, dl, onClose, title }: { path: string; name: string; dl: boolean; onClose: () => void; title?: string }) {
   const [sheets, setSheets] = useState<Sheet[] | null>(null)
   const [err, setErr] = useState('')
   const [i, setI] = useState(0)
@@ -169,7 +169,7 @@ function Viewer({ path, name, dl, onClose }: { path: string; name: string; dl: b
           <span className="sv-ro">👁 {dl ? 'معاينة' : 'عرض بس'}</span>
           <div style={{ marginInlineStart: 'auto', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             <ZoomBar z={z} set={setZ} fit={fit} />
-            {dl && <button className="btn small primary" style={{ marginInlineStart: 0 }} onClick={() => openSheet(path, name).catch((x) => setErr((x as Error).message))}>⬇ تنزيل</button>}
+            {dl && <button className="btn small primary" style={{ marginInlineStart: 0 }} onClick={() => openSheet(path, name, title).catch((x) => setErr((x as Error).message))}>⬇ تنزيل</button>}
             <button className="btn small" style={{ marginInlineStart: 0 }} onClick={onClose}>إغلاق ✕</button>
           </div>
         </div>
@@ -200,17 +200,17 @@ function Viewer({ path, name, dl, onClose }: { path: string; name: string; dl: b
 
 /** يفتح الشيت للعرض بس جوه الموقع */
 /** dl = يظهر زرار «تنزيل» (للي ليهم صلاحية تعديل) */
-export function viewSheet(path: string, name?: string | null, dl = false) {
+export function viewSheet(path: string, name?: string | null, dl = false, title?: string | null) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
   const close = () => { root.unmount(); host.remove() }
-  root.render(<Viewer path={path} name={name || ''} dl={dl} onClose={close} />)
+  root.render(<Viewer path={path} name={name || ''} dl={dl} onClose={close} title={title || undefined} />)
 }
 
 /** للي ليهم صلاحية تعديل: شيت xlsx بيفتح في المحرر (زي Excel)، وغير كده بيتعرض */
-export function openSheetEditable(path: string, name?: string | null) {
-  if (!/\.(xlsx|xlsm)$/i.test(path)) { viewSheet(path, name, true); return }
+export function openSheetEditable(path: string, name?: string | null, title?: string | null) {
+  if (!/\.(xlsx|xlsm)$/i.test(path)) { viewSheet(path, name, true, title); return }
   void import('./XlEditor').then(({ openXlEditor }) => openXlEditor(name || '', {
     load: async () => {
       const url = await api.sheetUrl(path, '', false)
@@ -218,6 +218,6 @@ export function openSheetEditable(path: string, name?: string | null) {
       return r.arrayBuffer()
     },
     save: (data) => api.saveSheetFile(path, data),
-    download: () => { void openSheet(path, name) },
+    download: () => { void openSheet(path, name, title) },
   }))
 }
