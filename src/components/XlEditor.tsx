@@ -221,8 +221,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
     const w = (g.colLeft.length ? g.colLeft[g.colLeft.length - 1] + g.colW[g.colW.length - 1] : 0) + g.rhW
     if (w > 0) setZ(Math.max(clean ? 0.5 : 0.3, Math.min(1, (body.current.clientWidth - 4) / w)))
   }
-  const fitted = useRef(new Set<string>())
-  useEffect(() => { if (MOB && wb && !fitted.current.has(si + mode)) { fitted.current.add(si + mode); fitW() } }, [wb, si, mode]) // eslint-disable-line react-hooks/exhaustive-deps
+  // (الفتح على قد الشاشة لوحده اتشال: على الموبايل الزووم الصغير كان بيرسم خانات كتير مرة واحدة والموبايل بيهنج)
   const cf = useMemo(() => (eng ? new CondFmt(eng.wb, si, eng) : null), [eng, si])
   useEffect(() => { cf?.reset() }, [ver, cf])
 
