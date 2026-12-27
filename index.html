@@ -1397,6 +1397,44 @@ body.shell.in:not(.viewing) .acct{display:block;position:fixed;bottom:16px;right
 .vload .road{background:rgba(255,255,255,.08)!important}
 .vload .road:after{background:repeating-linear-gradient(90deg,#e8622a 0 22px,transparent 22px 40px)!important}
 body.shell #view{background:#15181d}
+/* ===== كل الشاشات اللي جوه (المشاريع، حصر الكميات، تحليل الأسعار): نفس الخلفية والألوان ===== */
+body.shell #qt,body.shell #pa{background:linear-gradient(180deg,rgba(20,23,28,.55) 0%,rgba(20,23,28,.86) 45%,rgba(20,23,28,.92) 100%),url(/bg-roller.jpg) 28% 62%/cover no-repeat fixed,#15181d!important}
+body.shell #qt .vbar,body.shell #pa .vbar{background:rgba(22,25,30,.92)!important;color:#fff!important;box-shadow:none!important;border-bottom:1px solid rgba(255,255,255,.08)}
+body.shell #qt .vbar b,body.shell #pa .vbar b{color:#fff!important}
+body.shell #qt .vbar button,body.shell #pa .vbar button{background:rgba(255,255,255,.06)!important;border-color:rgba(255,255,255,.16)!important;color:#e8e9ec!important}
+body.shell #qt .qhero,body.shell #qt .p2hero{background:rgba(26,29,35,.8)!important;border:1px solid rgba(255,255,255,.1)!important;box-shadow:0 12px 30px rgba(0,0,0,.25)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+body.shell #qt .qhero,body.shell #qt .qhero *{color:#fff!important}
+body.shell #qt .qhero p,body.shell #qt .qhero .p2meta span{color:#c3c6cc!important}
+body.shell #qt .qhero .chip{background:rgba(232,98,42,.18)!important;color:#f3a273!important}
+body.shell #qt .qhero .qbtn{background:rgba(255,255,255,.06)!important;border-color:rgba(255,255,255,.16)!important}
+body.shell #qt .qhero .qbtn.on{background:#e8622a!important;border-color:#e8622a!important}
+body.shell #qt .qproj,body.shell #qt .p2card,body.shell #qt .p2st{background:rgba(26,29,35,.8)!important;border:1px solid rgba(255,255,255,.1)!important;color:#e8e9ec!important;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+body.shell #qt .p2card{border-inline-start:3px solid #e8622a!important}
+body.shell #qt .p2card.est{border-inline-start-color:rgba(255,255,255,.25)!important}
+body.shell #qt .qproj *,body.shell #qt .p2card h3{color:#fff!important}
+body.shell #qt .p2card:hover,body.shell #qt .qproj:hover{background:rgba(34,38,45,.9)!important;border-color:rgba(232,98,42,.6)!important}
+body.shell #qt .p2ch{background:rgba(255,255,255,.08)!important;color:#c9ccd2!important}
+body.shell #qt .p2ch.b{background:rgba(96,165,250,.16)!important;color:#93c5fd!important}
+body.shell #qt .p2ch.g{background:rgba(34,197,94,.16)!important;color:#86efac!important}
+body.shell #qt .p2ch.r{background:rgba(239,68,68,.16)!important;color:#fca5a5!important}
+body.shell #qt .p2ch.y{background:rgba(245,158,11,.16)!important;color:#fcd34d!important}
+body.shell #qt .p2bar input,body.shell #qt .p2bar select{background:rgba(26,29,35,.8)!important;border:1px solid rgba(255,255,255,.14)!important;color:#fff!important}
+body.shell #qt .p2bar select option{color:#1f2329}
+body.shell #qt .p2bh b{color:#f3a273!important}body.shell #qt .p2bh small{color:#9da1a8!important}
+body.shell #qt .p2st small{color:#b9bcc2!important}body.shell #qt .p2st b{color:#fff!important}
+body.shell #qt .p2st.g b{color:#86efac!important}body.shell #qt .p2st.y b{color:#fcd34d!important}body.shell #qt .p2st.r b{color:#fca5a5!important}
+body.shell #qt .p2st.co{border-color:rgba(232,98,42,.45)!important}body.shell #qt .p2st.co b,body.shell #qt .p2st em{color:#f3a273!important}
+body.shell #qt .p2old{background:rgba(26,29,35,.8)!important;color:#e8e9ec!important;border-color:rgba(255,255,255,.16)!important}
+body.shell #qt .htab th,body.shell #qt .p2t th{background:#23272e!important;color:#fff!important}
+body.shell #qt .qmain>.qempty{color:#b9bcc2}
+/* حركة خفيفة لما تفتح أي شاشة */
+@keyframes rz{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+body.shell.in:not(.viewing) #apps .hero,body.shell.in:not(.viewing) #apps .card{animation:rz .45s cubic-bezier(.2,.8,.25,1) both}
+body.shell.in:not(.viewing) #apps .card:nth-child(2){animation-delay:.05s}body.shell.in:not(.viewing) #apps .card:nth-child(3){animation-delay:.1s}body.shell.in:not(.viewing) #apps .card:nth-child(4){animation-delay:.15s}
+#qtMain>*{animation:rz .38s cubic-bezier(.2,.8,.25,1) both}#qtMain>*:nth-child(2){animation-delay:.05s}#qtMain>*:nth-child(3){animation-delay:.1s}#qtMain>*:nth-child(n+4){animation-delay:.14s}
+#qt .p2card,#qt .qproj{animation:rz .35s ease both}
+.p2pop{animation:rz .25s ease both}
+@media (prefers-reduced-motion:reduce){#apps .card,#apps .hero,#qtMain>*,#qt .p2card,#qt .qproj,.p2pop{animation:none!important}}
 body.shell.in footer{position:relative;z-index:1;color:#8d9198}
 @media (max-width:700px){body.shell.in #apps .hero{padding-top:14px}body.shell.in #apps .hero h1{font-size:24px;line-height:1.5}}
 /* الشريط اللي فوق غامق في كل المنظومة */
