@@ -213,16 +213,18 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
   const geo = useMemo(() => {
     if (!wb) return null
     const g = clean ? geometryClean(wb, si, z) : geometry(wb, si, z)
-    return MOB && !g.clean ? { ...g, frR: 0, frC: 0 } : g
+    return MOB ? { ...g, frR: 0, frC: 0 } : g
   }, [wb, si, z, clean, sh?.maxR, sh?.maxC, clean && ver]) // eslint-disable-line react-hooks/exhaustive-deps
   const fitW = () => {
     if (!wb || !body.current) return
     const g = clean ? geometryClean(wb, si, 1) : geometry(wb, si, 1)
     const w = (g.colLeft.length ? g.colLeft[g.colLeft.length - 1] + g.colW[g.colW.length - 1] : 0) + g.rhW
-    if (w > 0) setZ(Math.max(MOB ? 0.6 : clean ? 0.5 : 0.3, Math.min(1, (body.current.clientWidth - 4) / w)))
+    if (w > 0) setZ(Math.max(MOB ? 0.5 : clean ? 0.5 : 0.3, Math.min(1, (body.current.clientWidth - 4) / w)))
   }
   // لو الزووم المحفوظ على الموبايل صغير أوي (من الفتح على قد الشاشة القديم) نرجّعه لحجم مريح عشان الموبايل مايهنجش
-  useEffect(() => { if (MOB) { if (zx < 0.6) setZx(0.8); if (zc < 0.7) setZc(1) } }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // الموبايل: الشيت بيفتح على قد عرض الشاشة (مرة لكل شيت ولكل شكل)
+  const fitted = useRef(new Set<string>())
+  useEffect(() => { if (MOB && wb && body.current && !fitted.current.has(si + mode)) { fitted.current.add(si + mode); window.setTimeout(fitW, 0) } }, [wb, si, mode]) // eslint-disable-line react-hooks/exhaustive-deps
   // (الفتح على قد الشاشة لوحده اتشال: على الموبايل الزووم الصغير كان بيرسم خانات كتير مرة واحدة والموبايل بيهنج)
   const cf = useMemo(() => (eng ? new CondFmt(eng.wb, si, eng) : null), [eng, si])
   useEffect(() => { cf?.reset() }, [ver, cf])

@@ -25,8 +25,35 @@ function askPortal(): Promise<unknown> {
   })
 }
 
+/** لما الجلسة تضيع جوه البوابة (بيحصل على الآيفون)، بناخد جلسة البوابة ونرجّعها للعميل */
+let onPortalSession: ((s: { access_token: string; refresh_token: string }) => void) | null = null
+export const setPortalSessionHook = (f: typeof onPortalSession) => { onPortalSession = f }
+
+/** تخزين الجلسة: localStorage ولو مش متاح (iframe على الآيفون) بنحفظها في الذاكرة عشان ماتضيعش */
+const MEM: Record<string, string> = {}
+export const safeStorage = {
+  getItem: (k: string) => { try { const v = localStorage.getItem(k); if (v != null) return v } catch { /* */ } return MEM[k] ?? null },
+  setItem: (k: string, v: string) => { MEM[k] = v; try { localStorage.setItem(k, v) } catch { /* */ } },
+  removeItem: (k: string) => { delete MEM[k]; try { localStorage.removeItem(k) } catch { /* */ } },
+}
+
 export const ssoFetch: typeof fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  // طلب رايح للبيانات أو الملفات من غير جلسة (بمفتاح الموقع بس): ناخد الجلسة من البوابة ونبعته بيها
+  if (IN_PORTAL && /\/(rest|storage)\/v1\//.test(url)) {
+    const hd = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+    const az = hd.get('Authorization') || ''
+    if (!/^Bearer eyJ/.test(az)) {
+      try {
+        const s = (await askPortal()) as { access_token?: string; refresh_token?: string } | null
+        if (s?.access_token && s.refresh_token) {
+          hd.set('Authorization', 'Bearer ' + s.access_token)
+          try { onPortalSession?.({ access_token: s.access_token, refresh_token: s.refresh_token }) } catch { /* */ }
+          return fetch(input, { ...init, headers: hd })
+        }
+      } catch { /* البوابة ما ردتش */ }
+    }
+  }
   if (IN_PORTAL && /\/auth\/v1\/token\?grant_type=refresh_token/.test(url)) {
     try {
       const s = await askPortal()

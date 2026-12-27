@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { ssoFetch } from './sso'
+import { ssoFetch, safeStorage, setPortalSessionHook } from './sso'
 import type { HistoryEntry, Profile, Project, ProjectInput, Reviewer, Role } from './types'
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
@@ -500,4 +500,6 @@ let SSO: { access_token: string; refresh_token: string } | null = (() => {
   return null
 })()
 
-export const api: Api = DEMO ? demoApi() : supabaseApi(createClient(URL!, KEY!, { auth: { detectSessionInUrl: false }, global: { fetch: ssoFetch } }))
+const SB_CLIENT = DEMO ? null : createClient(URL!, KEY!, { auth: { detectSessionInUrl: false, storage: safeStorage }, global: { fetch: ssoFetch } })
+if (SB_CLIENT) setPortalSessionHook((s) => { void SB_CLIENT.auth.setSession(s).catch(() => { /* */ }) })
+export const api: Api = DEMO ? demoApi() : supabaseApi(SB_CLIENT!)
