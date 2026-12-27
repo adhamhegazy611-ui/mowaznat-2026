@@ -869,6 +869,53 @@ body:not(.in) footer{color:#6f84a6}
 #qt .hstat small{display:block;opacity:.75;font-size:12px;font-weight:700}
 #qt .hstat b{display:block;font-size:20px;margin-top:4px}
 #qt .htw{overflow-x:auto}
+/* ===== تابة المشاريع ===== */
+#qt .p2bar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
+#qt .p2bar input{flex:1;min-width:200px;padding:10px 14px;border:1px solid var(--bd,#d7deea);border-radius:12px;font:inherit;background:var(--card,#fff);color:inherit}
+#qt .p2bar select,#qt select.p2q{padding:10px 12px;border:1px solid var(--bd,#d7deea);border-radius:12px;font:inherit;font-weight:700;background:var(--card,#fff);color:inherit}
+#qt .p2bh{display:flex;align-items:baseline;gap:8px;margin:18px 2px 8px;color:var(--nv,#0f2747)}#qt .p2bh b{font-size:16px}#qt .p2bh small{color:var(--mut,#64748b);font-weight:600}
+#qt .p2grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+#qt .p2card{all:unset;box-sizing:border-box;cursor:pointer;background:var(--card,#fff);border:1px solid var(--bd,#e2e8f0);border-inline-start:4px solid #2f5d34;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;transition:transform .12s,box-shadow .12s}
+#qt .p2card:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(15,39,71,.08)}#qt .p2card.est{border-inline-start-color:#94a3b8}
+#qt .p2card h3{margin:0;font-size:14.5px;line-height:1.55;color:var(--txt,#0f172a)}
+#qt .p2chips{display:flex;flex-wrap:wrap;gap:5px}
+#qt .p2ch{font-size:11.5px;padding:2px 9px;border-radius:99px;background:#f1f5f9;color:#475569;font-weight:700}
+#qt .p2ch.g{background:#e3f3e5;color:#23703a}#qt .p2ch.r{background:#fde8e8;color:#b42323}#qt .p2ch.y{background:#fff4d6;color:#94650a}#qt .p2ch.b{background:#e5eefc;color:#1d4ed8}
+#qt .p2old{display:block;margin:16px auto 0}
+#qt .p2meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#qt .p2meta span{background:rgba(255,255,255,.14);padding:3px 10px;border-radius:99px;font-size:12.5px;font-weight:700}
+#qt .p2stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+#qt .p2st{all:unset;box-sizing:border-box;background:var(--card,#fff);border:1px solid var(--bd,#e2e8f0);border-radius:14px;padding:11px 14px;display:flex;flex-direction:column;gap:2px}
+#qt button.p2st{cursor:pointer}#qt button.p2st:hover{box-shadow:0 4px 14px rgba(15,39,71,.08)}
+#qt .p2st small{color:var(--mut,#64748b);font-weight:700;font-size:12.5px}#qt .p2st b{font-size:22px;color:var(--txt,#0f172a)}#qt .p2st em{font-style:normal;font-size:11.5px;color:#1d4ed8;font-weight:700}
+#qt .p2st.g b{color:#23703a}#qt .p2st.y b{color:#94650a}#qt .p2st.r b{color:#b42323}#qt .p2st.co{background:#f6f9ff;border-color:#bcd0f5}#qt .p2st.co b{color:#1d4ed8}
+#qt .p2two{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;align-items:start}#qt .p2two>div{min-width:0}
+@media (max-width:900px){#qt .p2two{grid-template-columns:1fr}}
+@media (max-width:600px){#qt .p2st.co{grid-column:1/-1}#qt .p2steps{grid-template-columns:repeat(2,1fr)}#qt .p2hist{grid-template-columns:1fr}}
+#qt .p2card2{background:var(--card,#fff);border:1px solid var(--bd,#e2e8f0);border-radius:16px;padding:14px 16px;margin-bottom:14px}
+#qt .p2card2 h3{margin:0 0 10px;font-size:15.5px;display:flex;align-items:center;gap:8px}
+#qt .p2lnk{all:unset;cursor:pointer;color:#1d4ed8;font-weight:700;font-size:13px;margin-inline-start:auto}#qt td .p2lnk{margin:0}
+#qt .p2t td,#qt .p2t th{text-align:center}#qt .p2open{color:#94650a;font-weight:700}
+#qt .p2more{all:unset;display:block;text-align:center;width:100%;margin-top:8px;color:var(--mut,#64748b);font-weight:700;cursor:pointer}
+#qt .p2names{margin-top:10px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}#qt .p2names small{color:var(--mut,#64748b);font-weight:700}
+#qt .p2good{color:#23703a;font-weight:700;text-align:center;padding:8px}
+#qt .p2prob{display:flex;gap:10px;align-items:center;background:#fff8e6;border:1px solid #f6dfa2;border-radius:12px;padding:9px 12px;margin-bottom:8px;font-size:13.5px;color:#3b2f0b}#qt .p2prob>div{flex:1}
+#qt .p2steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#qt .p2step{border:1px solid var(--bd,#e2e8f0);border-radius:12px;padding:9px 6px;text-align:center;font-weight:700;font-size:13px;display:flex;flex-direction:column;gap:2px}
+#qt .p2step i{font-style:normal;font-size:18px}#qt .p2step small{font-size:11px;font-weight:600}
+#qt .p2step.ok{background:#eef8f0;border-color:#bfe3c7;color:#23703a}#qt .p2step.no{background:#fdf1f1;border-color:#f3c9c9;color:#b42323}#qt .p2step.wip{background:#fff8e6;border-color:#f6dfa2;color:#94650a}#qt .p2step.na{color:#94a3b8}
+#qt .p2kv{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin-top:12px;font-size:13.5px}#qt .p2kv span{color:var(--mut,#64748b);font-weight:700}
+#qt .p2file{display:flex;align-items:center;gap:10px;border:1px solid var(--bd,#e2e8f0);border-radius:12px;padding:9px 11px;margin-bottom:8px}#qt .p2file>div{flex:1;min-width:0}#qt .p2file b{display:block;overflow-wrap:anywhere}#qt .p2file small{color:var(--mut,#64748b)}
+#qt .p2ic{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;font-weight:900;color:#fff;font-size:11px;flex:none}#qt .p2ic.x{background:#1d7a45}#qt .p2ic.p{background:#c0392b}
+#qt .p2ov{position:fixed;inset:0;z-index:80;background:rgba(15,23,42,.45);display:grid;place-items:center;padding:16px}
+#qt .p2pop{background:var(--card,#fff);color:var(--txt,#0f172a);border-radius:16px;width:min(620px,100%);max-height:86vh;overflow:auto;padding:14px 16px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+#qt .p2ph{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;font-size:15.5px;position:sticky;top:-14px;background:inherit;padding:4px 0}
+#qt .p2q{width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid var(--bd,#d7deea);border-radius:10px;font:inherit;margin-bottom:8px;background:transparent;color:inherit}
+#qt .p2row{all:unset;box-sizing:border-box;width:100%;display:flex;justify-content:space-between;gap:10px;padding:9px 6px;border-bottom:1px solid var(--bd,#eef1ed);cursor:pointer;font-size:14px}#qt .p2row:hover{background:#f8fafc}#qt .p2row span{color:var(--mut,#64748b);font-size:12.5px}
+#qt .p2img{max-width:100%;border-radius:10px;display:block;margin:auto}
+#qt .p2hint{margin:0 0 10px;color:var(--mut,#64748b);font-size:13px}
+#qt .p2lkr{display:flex;gap:10px;align-items:flex-start;padding:8px 4px;border-bottom:1px solid var(--bd,#eef1ed);cursor:pointer}#qt .p2lkr input{margin-top:4px}#qt .p2lkr small{display:block;color:var(--mut,#64748b)}
+#qt .p2hist{display:grid;grid-template-columns:140px 1fr auto;gap:10px;padding:8px 4px;border-bottom:1px solid var(--bd,#eef1ed);font-size:13.5px}#qt .p2hist small{color:var(--mut,#64748b)}#qt .p2hist span{color:var(--mut,#64748b);font-size:12.5px}
+
 #qt table.htab{width:100%;border-collapse:collapse;font-size:13.5px}
 #qt table.htab th{text-align:right;font-weight:800;opacity:.8;padding:8px 6px;border-bottom:1px solid var(--bd,#e2e8f0)}
 #qt table.htab td{padding:8px 6px;border-bottom:1px solid rgba(148,163,184,.18);vertical-align:top}
@@ -1371,7 +1418,7 @@ body:not(.in) footer{color:#6b7462}
   <div class="grid g-tools">
     <a class="card c6" id="hubCard" href="#" hidden>
       <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8M8 16h5"/></svg></div>
-      <div class="tx"><h2>المشاريع</h2><p>ملفات المشروع في مكان واحد</p></div>
+      <div class="tx"><h2>المشاريع</h2><p>كل حاجة عن المشروع في مكان واحد</p></div>
       <div class="go" aria-hidden="true">←</div>
     </a>
     <a class="card c4" id="paCard" href="#" hidden>
@@ -1480,7 +1527,7 @@ async function loadAdmin(uid) {
   $('reqBtn').classList.toggle('hidden', !IS_OWNER);
   $('paCard').hidden = !IS_ADMIN;
   $('qtCard').hidden = !IS_QT; if (!IS_QT && !IS_ADMIN) closeQT();
-  $('hubCard').hidden = !IS_ADMIN;
+  $('hubCard').hidden = false;
   $('toolsSec').hidden = $('paCard').hidden && $('qtCard').hidden && $('hubCard').hidden;
   if (IS_OWNER) refreshReqs();
 }
@@ -6302,9 +6349,342 @@ function qtExport() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'حصر كميات - ' + p.name + '.xls'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 $('qtCard').onclick = (e) => { e.preventDefault(); openQT(); };
-$('hubCard').onclick = (e) => { e.preventDefault(); openHub(); };
+$('hubCard').onclick = (e) => { e.preventDefault(); openP2(); };
 
-// ===================== المشاريع: كل حاجة تخص المشروع في مكان واحد =====================
+// ===================== تابة «المشاريع»: كل حاجة عن المشروع في صفحة واحدة =====================
+// المشاريع من الموازنات + مقايسات كل مشروع (من شيت المقايسات اللي على المنظومة) + المشاكل + موقف الاستشاري + الملفات
+// الربط بين اسم المشروع في المقايسات ومشروع الموازنات بيتعمل لوحده بالاسم والكتيبة، والمسؤول يقدر يصلّحه بـ «🔗 ربط المقايسات»
+const P2 = { d: null, at: 0, list: [], groups: [], q: '', bat: '', flt: '', old: false };
+const p2N = (v) => String(v == null ? '' : v);
+const p2Bn = (v) => { const t = p2N(v).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); if (/فوج/.test(t)) return ['F']; return t.match(/\d+/g) || []; };
+const p2BatLabel = (v) => { const b = p2Bn(v); return !b.length ? 'بدون كتيبة' : b[0] === 'F' ? 'الفوج' : 'ك ' + b.join(' / '); };
+const p2Key = (p, b) => pjNorm(p) + '|' + p2Bn(b).join(',');
+const p2Date = (s) => { const m = p2N(s).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : p2N(s); };
+const p2Ok = (v) => { const t = p2N(v).trim(); if (!t) return 'na'; if (/^[✓√✔]$/.test(t) || /^تم/.test(t)) return 'ok'; if (/^[✗×✘xX]$/.test(t)) return 'no'; return 'wip'; };
+async function p2Load(force) {
+  if (P2.d && !force && Date.now() - P2.at < 60000) return P2.d;
+  const { data, error } = await sb.rpc('prj_data');
+  if (error || !data) throw new Error(error ? error.message : 'مفيش صلاحية');
+  P2.d = data; P2.at = Date.now(); p2Build(); return data;
+}
+function p2Build() {
+  const d = P2.d, mz = d.mz || [], links = d.links || {};
+  // مجموعات المقايسات: اسم المشروع + الكتيبة
+  const G = new Map();
+  (d.est || []).forEach((e) => {
+    const [id, n, c, p, b, r, dd, img] = e; if (!p) return;
+    const k = p2Key(p, b); let g = G.get(k);
+    if (!g) { g = { key: k, p, b, bn: p2Bn(b), rows: [], last: '' }; G.set(k, g); }
+    g.rows.push({ id, n, c, p, b, r, d: dd, img }); if (p2N(r) > g.last) g.last = p2N(r);
+  });
+  const groups = [...G.values()];
+  const byId = new Map(mz.map((m) => [String(m.id), { m, groups: [], cons: null }]));
+  const overlap = (a, b) => !a.length || !b.length || a.some((x) => b.includes(x));
+  const loose = [];
+  groups.forEach((g) => {
+    let to = null;
+    if (Object.prototype.hasOwnProperty.call(links, g.key)) to = links[g.key] == null ? null : byId.get(String(links[g.key])) || null;
+    else {
+      let best = null, bs = 0, second = 0;
+      mz.forEach((m) => {
+        const mb = p2Bn(m.bat); const s = hubScore(g.p, m.name); if (!s) return;
+        if (!overlap(g.bn, mb) && s < 0.99) return;
+        if (s > bs) { second = bs; bs = s; best = m; } else if (s > second) second = s;
+      });
+      if (best && bs - second >= 0.08) to = byId.get(String(best.id));
+    }
+    if (to) to.groups.push(g); else loose.push(g);
+  });
+  // موقف الاستشاري: نفس الربط بالاسم
+  (d.cons || []).forEach((c) => {
+    let best = null, bs = 0;
+    byId.forEach((x) => { const s = hubScore(c.p, x.m.name); if (s > bs && (overlap(p2Bn(c.bat), p2Bn(x.m.bat)) || s >= 0.99)) { bs = s; best = x; } });
+    if (best && !best.cons) best.cons = c;
+  });
+  // المشاكل المفتوحة
+  const probOf = (names) => (d.prob || []).filter((x) => names.some((g) => pjNorm(x[2]) === pjNorm(g.p) && overlap(p2Bn(x[3]), g.bn)));
+  const list = [];
+  byId.forEach((x) => list.push({ kind: 'mz', id: 'm' + x.m.id, name: p2N(x.m.name).replace(/\s*\n\s*/g, ' — '), bat: x.m.bat, m: x.m, cons: x.cons, groups: x.groups }));
+  // مشاريع المقايسات اللي مالهاش موازنة: نفس الاسم في أكتر من كتابة للكتيبة = مشروع واحد
+  const L = new Map();
+  loose.forEach((g) => { const k = pjNorm(g.p) + '|' + (g.bn[0] || ''); let x = L.get(k); if (!x) { x = { kind: 'est', id: 'e' + k, name: g.p, bat: g.b, groups: [] }; L.set(k, x); } x.groups.push(g); });
+  L.forEach((x) => list.push(x));
+  const yearAgo = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+  list.forEach((x) => {
+    x.rows = x.groups.flatMap((g) => g.rows).sort((a, b) => p2N(b.r).localeCompare(p2N(a.r)) || (+b.n || 0) - (+a.n || 0));
+    x.last = x.rows.reduce((m, r) => (p2N(r.r) > m ? p2N(r.r) : m), x.m && x.m.up ? p2N(x.m.up).slice(0, 10) : '');
+    x.open = x.rows.filter((r) => !p2N(r.d)).length;
+    x.probs = probOf(x.groups);
+    x.cos = new Map(); x.rows.forEach((r) => { const c = p2N(r.c).trim(), k = pjNorm(c); if (!k) return; const o = x.cos.get(k) || { name: c, n: 0 }; o.n++; x.cos.set(k, o); });
+    x.old = x.kind === 'est' && x.last < yearAgo;
+  });
+  P2.list = list;
+}
+function openP2() {
+  QT_FROM = 'hubCard';
+  const q = $('qt'); q.classList.remove('hidden'); document.body.classList.add('viewing');
+  q.animate([{ clipPath: qtClip() }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: 600, easing: 'cubic-bezier(.2,.85,.25,1)' });
+  history.pushState({ qt: 1 }, '');
+  p2Home();
+}
+async function p2Home(force) {
+  const m = qtMain('المشاريع');
+  const hero = pjEl('div', 'qhero'), hl = pjEl('div');
+  hl.append(pjEl('h2', '', 'المشاريع'), pjEl('p', '', 'كل مشروع في مكان واحد: الموقف، المقايسات، الموازنة وملفاتها، والمشاكل. دوس على المشروع تلاقي كل حاجة.'));
+  const hb = pjEl('div', 'hb');
+  const rf = pjEl('button', 'qbtn', '↻ تحديث'); rf.type = 'button'; rf.onclick = () => p2Home(true); hb.appendChild(rf);
+  if (IS_ADMIN) { const ob = pjEl('button', 'qbtn', 'ربط الحصر والتحليل'); ob.type = 'button'; ob.title = 'الصفحة القديمة: ربط حصر الكميات وتحليل الأسعار بالمشاريع'; ob.onclick = () => { if (typeof hubHome === 'function') hubHome(); }; hb.appendChild(ob); }
+  hero.append(hl, hb); m.appendChild(hero);
+  const body = pjEl('div'); body.appendChild(pjEl('div', 'qempty', 'جاري التحميل…')); m.appendChild(body);
+  try { await p2Load(force); } catch (e) { body.textContent = ''; body.appendChild(pjEl('div', 'qempty', 'تعذّر التحميل: ' + e.message)); return; }
+  body.textContent = '';
+  const bar = pjEl('div', 'p2bar');
+  const q = pjEl('input'); q.type = 'search'; q.placeholder = '🔍 ابحث باسم المشروع…'; q.value = P2.q;
+  const bats = [...new Set(P2.list.map((x) => p2BatLabel(x.bat)))].sort((a, b) => (a === 'الفوج' ? -1 : b === 'الفوج' ? 1 : (parseInt(a.replace(/\D/g, '')) || 9999) - (parseInt(b.replace(/\D/g, '')) || 9999)));
+  const sel = (opts, v, on) => { const s = pjEl('select'); opts.forEach(([val, t]) => { const o = pjEl('option', '', t); o.value = val; if (val === v) o.selected = true; s.appendChild(o); }); s.onchange = () => on(s.value); return s; };
+  const sb1 = sel([['', 'كل الكتايب']].concat(bats.map((b) => [b, b])), P2.bat, (v) => { P2.bat = v; draw(); });
+  const sb2 = sel([['', 'كل المشاريع'], ['open', 'فيها مقايسات لسه ماتسلّمتش'], ['prob', 'فيها مقايسات فيها مشاكل'], ['mz', 'ليها موازنة'], ['est', 'مقايسات بس (مالهاش موازنة)']], P2.flt, (v) => { P2.flt = v; draw(); });
+  bar.append(q, sb1, sb2); body.appendChild(bar);
+  const out = pjEl('div'); body.appendChild(out);
+  const oldB = pjEl('button', 'qbtn p2old'); oldB.type = 'button'; body.appendChild(oldB);
+  function draw() {
+    out.textContent = '';
+    const nq = pjNorm(P2.q);
+    let l = P2.list.filter((x) => (!P2.bat || p2BatLabel(x.bat) === P2.bat) && (!nq || pjNorm(x.name).includes(nq) || x.groups.some((g) => pjNorm(g.p).includes(nq))));
+    if (P2.flt === 'open') l = l.filter((x) => x.open); else if (P2.flt === 'prob') l = l.filter((x) => x.probs.length); else if (P2.flt === 'mz') l = l.filter((x) => x.kind === 'mz'); else if (P2.flt === 'est') l = l.filter((x) => x.kind === 'est');
+    const nOld = l.filter((x) => x.old).length;
+    if (!P2.old && !nq) l = l.filter((x) => !x.old);
+    oldB.hidden = !nOld || !!nq; oldB.textContent = P2.old ? 'إخفاء مشاريع المقايسات القديمة' : 'عرض مشاريع المقايسات القديمة (' + nOld + ')';
+    oldB.onclick = () => { P2.old = !P2.old; draw(); };
+    if (!l.length) { out.appendChild(pjEl('div', 'qempty', 'مفيش مشاريع بالبحث ده.')); return; }
+    const by = new Map(); l.forEach((x) => { const k = p2BatLabel(x.bat); if (!by.has(k)) by.set(k, []); by.get(k).push(x); });
+    [...by.keys()].sort((a, b) => bats.indexOf(a) - bats.indexOf(b)).forEach((k) => {
+      const xs = by.get(k).sort((a, b) => (b.last || '').localeCompare(a.last || ''));
+      const h = pjEl('div', 'p2bh'); h.append(pjEl('b', '', k), pjEl('small', '', '· ' + xs.length + ' مشروع')); out.appendChild(h);
+      const gr = pjEl('div', 'p2grid'); out.appendChild(gr);
+      xs.forEach((x) => {
+        const c = pjEl('button', 'p2card' + (x.kind === 'est' ? ' est' : '')); c.type = 'button';
+        c.appendChild(pjEl('h3', '', x.name));
+        const ch = pjEl('div', 'p2chips');
+        const chip = (t, cl) => ch.appendChild(pjEl('span', 'p2ch ' + (cl || ''), t));
+        chip(x.rows.length + ' مقايسة', 'b');
+        if (x.open) chip(x.open + ' لسه ماتسلّمتش', 'y');
+        if (x.probs.length) chip(x.probs.length + ' فيها مشاكل', 'r');
+        if (x.kind === 'mz') { const sb3 = p2Ok(x.m.sb), ss = p2Ok(x.cons ? x.cons.ss : x.m.ss); if (sb3 !== 'na') chip('الموازنة ' + (sb3 === 'ok' ? '✓' : sb3 === 'no' ? '✗' : '…'), sb3 === 'ok' ? 'g' : sb3 === 'no' ? 'r' : 'y'); if (ss !== 'na') chip('الذاتي ' + (ss === 'ok' ? '✓' : ss === 'no' ? '✗' : '…'), ss === 'ok' ? 'g' : ss === 'no' ? 'r' : 'y'); }
+        else chip('مالوش موازنة', '');
+        c.appendChild(ch); c.onclick = () => p2Open(x.id); gr.appendChild(c);
+      });
+    });
+  }
+  q.oninput = () => { P2.q = q.value; draw(); };
+  draw();
+}
+function p2Modal(title, build) {
+  const ov = pjEl('div', 'p2ov'), bx = pjEl('div', 'p2pop'), hd = pjEl('div', 'p2ph');
+  const x = pjEl('button', 'qbtn', '✕'); x.type = 'button'; const close = () => { ov.remove(); document.removeEventListener('keydown', esc); };
+  const esc = (e) => { if (e.key === 'Escape') close(); }; document.addEventListener('keydown', esc);
+  x.onclick = close; ov.onclick = (e) => { if (e.target === ov) close(); };
+  hd.append(pjEl('b', '', title), x); bx.appendChild(hd); build(bx, close); ov.appendChild(bx); $('qt').appendChild(ov); return close;
+}
+async function p2Img(kind, id) {
+  p2Modal(kind === 'prob' ? 'صورة المشكلة' : 'صورة المقايسة', async (bx) => {
+    const w = pjEl('div', 'qempty', 'جاري تحميل الصورة…'); bx.appendChild(w);
+    let v = '';
+    try {
+      if (kind === 'prob') { const { data } = await sb.from('est_problems').select('img').eq('id', id).maybeSingle(); v = (data && data.img) || ''; }
+      else { const { data } = await sb.from('estimates_added').select('pf:doc->>pf').eq('id', id).maybeSingle(); v = (data && data.pf) || ''; }
+    } catch (e) {}
+    w.remove();
+    if (!v) { bx.appendChild(pjEl('div', 'qempty', 'مفيش صورة.')); return; }
+    if (/^\/_blob\//.test(v)) v = 'https://mo2ysaaat.vercel.app' + v;
+    const im = pjEl('img', 'p2img'); im.src = v; im.alt = ''; bx.appendChild(im);
+  });
+}
+function p2EstApp(q) {
+  const i = APPS.findIndex((x) => /mo2ysaaat/.test(x.href)); if (i < 0) return;
+  if (ovOpen('qt')) closeQT(); if (ovOpen('pa')) closePA();
+  openApp(i, false, q);
+}
+async function p2Open(pid) {
+  const m = qtMain('المشاريع', () => p2Home());
+  if (!P2.d) { m.appendChild(pjEl('div', 'qempty', 'جاري التحميل…')); try { await p2Load(); } catch (e) { m.textContent = ''; m.appendChild(pjEl('div', 'qempty', 'تعذّر التحميل: ' + e.message)); return; } m.textContent = ''; }
+  const x = P2.list.find((y) => y.id === pid); if (!x) { m.appendChild(pjEl('div', 'qempty', 'المشروع ده مش موجود.')); return; }
+  $('qtTitle').textContent = x.name;
+  const mz = x.m;
+  // الراس
+  const hero = pjEl('div', 'qhero p2hero'), hl = pjEl('div');
+  hl.append(pjEl('span', 'chip', x.kind === 'mz' ? 'مشروع' : 'مقايسات بس'), pjEl('h2', '', x.name));
+  const meta = pjEl('div', 'p2meta'); const mt = (t) => meta.appendChild(pjEl('span', '', t));
+  mt(p2BatLabel(x.bat)); if (mz && mz.rev) mt('المراجع: ' + mz.rev); if (mz && mz.sec) mt('القطاع: ' + mz.sec); if (x.last) mt('آخر حركة ' + p2Date(x.last));
+  hl.appendChild(meta);
+  const hb = pjEl('div', 'hb');
+  const btn = (t, cl, fn, tip) => { const b = pjEl('button', 'qbtn' + (cl ? ' ' + cl : ''), t); b.type = 'button'; if (tip) b.title = tip; b.onclick = fn; hb.appendChild(b); return b; };
+  if (mz && mz.sp) btn('📊 فتح الموازنة (Excel)', 'on', () => hubOpenMZ(mz.id));
+  const pdfs = mz ? (mz.files || []).filter((f) => f.k === 'pdf' && f.p) : [];
+  if (pdfs.length) btn('📄 PDF' + (pdfs.length > 1 ? ' (' + pdfs.length + ')' : ''), '', () => (pdfs.length === 1 ? p2File(pdfs[0]) : p2Files(pdfs)));
+  const g0 = x.groups.slice().sort((a, b) => b.rows.length - a.rows.length)[0];
+  btn('➕ مقايسة', '', () => p2EstApp('add=1' + (g0 ? '&p=' + encodeURIComponent(g0.p) + '&b=' + encodeURIComponent(g0.b || '') : '')), 'إضافة مقايسة للمشروع ده في متابعة المقايسات');
+  if (IS_ADMIN) btn('🔗 ربط المقايسات', '', () => p2Link(x), 'اختار أسامي المشروع في المقايسات اللي تبع المشروع ده');
+  if (IS_OWNER) btn('🕘 سجل التعديلات', '', () => p2Hist(x));
+  hero.append(hl, hb); m.appendChild(hero);
+  // الأرقام
+  const st = pjEl('div', 'p2stats');
+  const stat = (t, v, cl, fn, hint) => { const s = pjEl(fn ? 'button' : 'div', 'p2st ' + (cl || '')); if (fn) { s.type = 'button'; s.onclick = fn; } s.append(pjEl('small', '', t), pjEl('b', '', String(v))); if (hint) s.appendChild(pjEl('em', '', hint)); st.appendChild(s); };
+  stat('إجمالي المقايسات', x.rows.length);
+  stat('اتسلّمت للمقايسات', x.rows.length - x.open, 'g');
+  stat('لسه ماتسلّمتش للمقايسات', x.open, 'y', x.open ? () => p2Ests(x, 'open') : null, x.open ? 'دوس تشوفهم ▾' : '');
+  if (P2.d.me && P2.d.me.probs) stat('مقايسات فيها مشاكل', x.probs.length, 'r');
+  stat('شركات شغالة على المشروع', x.cos.size, 'co', x.cos.size ? () => p2Cos(x) : null, x.cos.size ? 'دوس تشوف أسماءهم ▾' : '');
+  m.appendChild(st);
+  const two = pjEl('div', 'p2two'), c1 = pjEl('div'), c2 = pjEl('div'); two.append(c1, c2); m.appendChild(two);
+  const card = (col, title, extra) => { const c = pjEl('div', 'p2card2'), h = pjEl('h3'); h.appendChild(document.createTextNode(title)); if (extra) h.appendChild(extra); c.appendChild(h); col.appendChild(c); return c; };
+  // المقايسات
+  const all = pjEl('button', 'p2lnk', 'عرض الكل ←'); all.type = 'button'; all.onclick = () => p2Ests(x, '');
+  const ce = card(c1, '📋 المقايسات', x.rows.length > 8 ? all : null);
+  if (!x.rows.length) ce.appendChild(pjEl('div', 'qempty', 'مفيش مقايسات للمشروع ده لسه.' + (IS_ADMIN && x.kind === 'mz' ? ' لو موجودة باسم تاني، اربطها من «🔗 ربط المقايسات».' : '')));
+  else { ce.appendChild(p2EstTable(x.rows.slice(0, 8))); if (x.rows.length > 8) { const mo = pjEl('button', 'p2more', '+ ' + (x.rows.length - 8) + ' مقايسة كمان'); mo.type = 'button'; mo.onclick = () => p2Ests(x, ''); ce.appendChild(mo); } }
+  if (x.groups.length > 1 || (x.groups[0] && pjNorm(x.groups[0].p) !== pjNorm(x.name))) {
+    const nm = pjEl('div', 'p2names'); nm.appendChild(pjEl('small', '', 'اسم المشروع في المقايسات: '));
+    x.groups.forEach((g) => nm.appendChild(pjEl('span', 'p2ch', g.p + ' (' + g.rows.length + ')'))); ce.appendChild(nm);
+  }
+  // المشاكل
+  if (P2.d.me && P2.d.me.probs) {
+    const cp = card(c1, '⚠️ مقايسات فيها مشاكل');
+    if (!x.probs.length) cp.appendChild(pjEl('div', 'p2good', '✓ مفيش مقايسات فيها مشاكل للمشروع ده'));
+    x.probs.forEach((p) => { const r = pjEl('div', 'p2prob'); const t = pjEl('div'); t.append(pjEl('b', '', p2N(p[1]) || '—'), pjEl('div', '', p2N(p[4]))); r.appendChild(t); if (p[5]) { const b = pjEl('button', 'qbtn', '🖼 الصورة'); b.type = 'button'; b.onclick = () => p2Img('prob', p[0]); r.appendChild(b); } cp.appendChild(r); });
+  }
+  // موقف الاستشاري
+  if (mz) {
+    const cs = card(c2, '🧭 موقف المشروع في الاستشاري');
+    const cn = x.cons;
+    const steps = pjEl('div', 'p2steps');
+    [['اللوحات', cn ? cn.sd : mz.sd], ['الموازنة', cn ? cn.sb : mz.sb], ['العقود', mz.sc], ['الذاتي', cn ? cn.ss : mz.ss]].forEach(([t, v]) => {
+      const k = p2Ok(v), s = pjEl('div', 'p2step ' + k); s.append(pjEl('i', '', k === 'ok' ? '✓' : k === 'no' ? '✗' : k === 'wip' ? '…' : '—'), pjEl('span', '', t)); if (k === 'wip') s.appendChild(pjEl('small', '', p2N(v))); steps.appendChild(s);
+    });
+    cs.appendChild(steps);
+    const kv = pjEl('div', 'p2kv'); const add = (k, v) => { if (v != null && p2N(v).trim()) kv.append(pjEl('span', '', k), pjEl('b', '', p2N(v).trim())); };
+    add('حالة الموازنة', mz.bs); add('متوقف على', mz.bo); add('الإجراء المتخذ', mz.at); if (cn) { add('المراجع في الاستشاري', cn.rev); add('ملاحظات الاستشاري', cn.nt); }
+    if (kv.children.length) cs.appendChild(kv);
+    // الملفات
+    const cf = card(c2, '📁 ملفات المشروع');
+    const file = (ic, cl, name, sub, bt, fn) => { const r = pjEl('div', 'p2file'); r.append(pjEl('span', 'p2ic ' + cl, ic)); const t = pjEl('div'); t.append(pjEl('b', '', name), pjEl('small', '', sub)); r.appendChild(t); if (bt) { const b = pjEl('button', 'qbtn' + (bt === 'فتح' && cl === 'x' ? ' on' : ''), bt); b.type = 'button'; b.onclick = fn; r.appendChild(b); } cf.appendChild(r); };
+    if (mz.sp) file('XLS', 'x', mz.sn || 'شيت الموازنة', 'تفتحه وتعدّل فيه وتطبعه', 'فتح', () => hubOpenMZ(mz.id));
+    pdfs.forEach((f) => file('PDF', 'p', f.n || 'PDF', 'PDF الموازنة', 'فتح', () => p2File(f)));
+    if (!mz.sp && !pdfs.length) cf.appendChild(pjEl('div', 'qempty', 'مفيش ملفات مرفوعة للمشروع ده في الموازنات.'));
+  } else {
+    const cs = card(c2, '🧭 الموازنة');
+    cs.appendChild(pjEl('div', 'qempty', 'المشروع ده مش مربوط بمشروع في الموازنات.' + (IS_ADMIN ? ' تقدر تربطه من «🔗 ربط المقايسات» في صفحة مشروع الموازنة.' : '')));
+  }
+}
+async function p2File(f) {
+  const w = window.open('', '_blank');
+  const { data, error } = await sb.storage.from('mz').createSignedUrl(f.p, 600);
+  if (error || !data) { if (w) w.close(); alert('مقدرتش أفتح الملف — ممكن حسابك مالوش صلاحية على ملفات الموازنات.'); return; }
+  if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
+}
+function p2Files(fs) { p2Modal('ملفات PDF', (bx, close) => fs.forEach((f) => { const b = pjEl('button', 'p2row', '📄 ' + (f.n || 'PDF')); b.type = 'button'; b.onclick = () => { close(); p2File(f); }; bx.appendChild(b); })); }
+function p2EstTable(rows) {
+  const w = pjEl('div', 'htw'), t = pjEl('table', 'htab p2t'), hr = pjEl('tr');
+  ['م', 'الشركة', 'تاريخ الاستلام', 'تاريخ التسليم', 'الصورة'].forEach((h) => hr.appendChild(pjEl('th', '', h))); t.appendChild(hr);
+  rows.forEach((r) => {
+    const tr = pjEl('tr'); tr.append(pjEl('td', '', p2N(r.n)), pjEl('td', '', p2N(r.c)), pjEl('td', '', p2Date(r.r)));
+    const td = pjEl('td', r.d ? '' : 'p2open', r.d ? p2Date(r.d) : 'لسه'); tr.appendChild(td);
+    const ti = pjEl('td'); if (r.img) { const b = pjEl('button', 'p2lnk', '🖼 عرض'); b.type = 'button'; b.onclick = () => p2Img('est', r.id); ti.appendChild(b); } else ti.textContent = '—';
+    tr.appendChild(ti); t.appendChild(tr);
+  });
+  w.appendChild(t); return w;
+}
+function p2Ests(x, mode) {
+  p2Modal((mode === 'open' ? 'مقايسات لسه ماتسلّمتش — ' : 'مقايسات ') + x.name, (bx) => {
+    const q = pjEl('input', 'p2q'); q.type = 'search'; q.placeholder = '🔍 ابحث بالشركة أو الرقم…'; bx.appendChild(q);
+    const box = pjEl('div'); bx.appendChild(box);
+    const base = mode === 'open' ? x.rows.filter((r) => !p2N(r.d)) : x.rows;
+    const draw = () => { box.textContent = ''; const nq = pjNorm(q.value); const l = base.filter((r) => !nq || pjNorm(r.c).includes(nq) || p2N(r.n).includes(nq)); box.appendChild(l.length ? p2EstTable(l) : pjEl('div', 'qempty', 'مفيش نتايج.')); };
+    q.oninput = draw; draw();
+    const go = pjEl('button', 'qbtn', 'فتح في متابعة المقايسات ←'); go.type = 'button'; go.style.marginTop = '10px';
+    const g0 = x.groups.slice().sort((a, b) => b.rows.length - a.rows.length)[0];
+    go.onclick = () => { document.querySelectorAll('.p2ov').forEach((o) => o.remove()); p2EstApp('q=' + encodeURIComponent(g0 ? g0.p : x.name)); };
+    bx.appendChild(go);
+  });
+}
+function p2Cos(x) {
+  p2Modal('🏗 الشركات الشغالة على المشروع (' + x.cos.size + ')', (bx) => {
+    const q = pjEl('input', 'p2q'); q.type = 'search'; q.placeholder = '🔍 ابحث عن شركة…'; bx.appendChild(q);
+    const box = pjEl('div'); bx.appendChild(box);
+    const l0 = [...x.cos.values()].map((o) => [o.name, o.n]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ar'));
+    const draw = () => { box.textContent = ''; const nq = pjNorm(q.value); l0.filter(([c]) => !nq || pjNorm(c).includes(nq)).forEach(([c, n]) => { const r = pjEl('button', 'p2row'); r.type = 'button'; r.append(pjEl('b', '', c), pjEl('span', '', n + ' مقايسة')); r.onclick = () => p2CoEsts(x, c); box.appendChild(r); }); };
+    q.oninput = draw; draw();
+  });
+}
+function p2CoEsts(x, c) { p2Modal('مقايسات ' + c, (bx) => bx.appendChild(p2EstTable(x.rows.filter((r) => pjNorm(r.c) === pjNorm(c))))); }
+// ربط أسامي المقايسات بمشروع الموازنة (للمسؤول)
+function p2Link(x) {
+  const groupsAll = P2.list.flatMap((y) => y.groups.map((g) => ({ g, cur: y })));
+  p2Modal('🔗 أسامي المشروع في المقايسات — ' + x.name, (bx, close) => {
+    bx.appendChild(pjEl('p', 'p2hint', x.kind === 'mz' ? 'علّم على الأسامي اللي تبع المشروع ده. اللي تشيل علامته يبقى مشروع لوحده.' : 'اختار مشروع الموازنة اللي المقايسات دي تبعه.'));
+    if (x.kind === 'est') {
+      const s = pjEl('select', 'p2q'); const o0 = pjEl('option', '', '— اختار مشروع —'); o0.value = ''; s.appendChild(o0);
+      (P2.d.mz || []).slice().sort((a, b) => p2BatLabel(a.bat).localeCompare(p2BatLabel(b.bat)) || p2N(a.name).localeCompare(p2N(b.name), 'ar')).forEach((mm) => { const o = pjEl('option', '', p2BatLabel(mm.bat) + ' — ' + p2N(mm.name).replace(/\s*\n\s*/g, ' — ')); o.value = mm.id; s.appendChild(o); });
+      bx.appendChild(s);
+      const sv = pjEl('button', 'qbtn on', 'حفظ'); sv.type = 'button'; sv.style.marginTop = '10px';
+      sv.onclick = async () => { if (!s.value) return; const rows = x.groups.map((g) => ({ key: g.key, mz_id: +s.value })); const { error } = await sb.from('prj_links').upsert(rows); if (error) return alert('مقدرتش أحفظ: ' + error.message); close(); await p2Load(true); p2Open('m' + s.value); };
+      bx.appendChild(sv); return;
+    }
+    const q = pjEl('input', 'p2q'); q.type = 'search'; q.placeholder = '🔍 ابحث عن اسم في المقايسات…'; bx.appendChild(q);
+    const box = pjEl('div', 'p2lk'); bx.appendChild(box);
+    const chk = new Map(x.groups.map((g) => [g.key, true]));
+    const draw = () => {
+      box.textContent = ''; const nq = pjNorm(q.value);
+      const l = groupsAll.filter(({ g }) => chk.has(g.key) || (nq ? pjNorm(g.p).includes(nq) : hubScore(g.p, x.name) > 0));
+      l.sort((a, b) => (chk.get(b.g.key) ? 1 : 0) - (chk.get(a.g.key) ? 1 : 0) || b.g.rows.length - a.g.rows.length);
+      if (!l.length) box.appendChild(pjEl('div', 'qempty', 'اكتب جزء من الاسم عشان تلاقيه.'));
+      l.slice(0, 80).forEach(({ g, cur }) => {
+        const r = pjEl('label', 'p2lkr'); const c = pjEl('input'); c.type = 'checkbox'; c.checked = !!chk.get(g.key);
+        c.onchange = () => chk.set(g.key, c.checked);
+        const t = pjEl('div'); t.append(pjEl('b', '', g.p), pjEl('small', '', p2BatLabel(g.b) + ' · ' + g.rows.length + ' مقايسة' + (cur !== x && cur.kind === 'mz' ? ' · دلوقتي مع: ' + cur.name : '')));
+        r.append(c, t); box.appendChild(r);
+      });
+    };
+    q.oninput = draw; draw();
+    const sv = pjEl('button', 'qbtn on', 'حفظ'); sv.type = 'button'; sv.style.marginTop = '10px';
+    sv.onclick = async () => {
+      const rows = [...chk.entries()].map(([key, on]) => ({ key, mz_id: on ? x.m.id : null }));
+      if (!rows.length) return close();
+      const { error } = await sb.from('prj_links').upsert(rows); if (error) return alert('مقدرتش أحفظ: ' + error.message);
+      close(); await p2Load(true); p2Open(x.id);
+    };
+    bx.appendChild(sv);
+  });
+}
+// سجل التعديلات (لادهم بس) — في صفحة لوحدها
+async function p2Hist(x) {
+  const m = qtMain('سجل التعديلات', () => p2Open(x.id));
+  const hero = pjEl('div', 'qhero'), hl = pjEl('div'); hl.append(pjEl('span', 'chip', 'سجل التعديلات'), pjEl('h2', '', x.name)); hero.appendChild(hl); m.appendChild(hero);
+  const box = pjEl('div', 'p2card2'); box.appendChild(pjEl('div', 'qempty', 'جاري التحميل…')); m.appendChild(box);
+  const ids = x.rows.map((r) => r.id).filter((id) => !/^b\d/.test(id));
+  const { data, error } = await sb.rpc('prj_history', { p_mz: x.m ? x.m.id : null, p_ids: ids });
+  box.textContent = '';
+  if (error || !data) { box.appendChild(pjEl('div', 'qempty', 'مقدرتش أجيب السجل.')); return; }
+  const ev = [];
+  const HIDE = /total_incl|total_excl|^colors$/;
+  const LBL = { name: 'اسم المشروع', battalion: 'الكتيبة', reviewer: 'المراجع', st_drawings: 'اللوحات', st_budget: 'الموازنة', st_contracts: 'العقود', st_self: 'الذاتي', budget_status: 'حالة الموازنة', blocked_on: 'متوقف على', action_taken: 'الإجراء المتخذ', notes: 'ملاحظات', sheet_path: 'شيت الموازنة', files: 'الملفات', sector: 'القطاع', stopped_count: 'عدد المتوقف' };
+  (data.mz || []).forEach((h) => {
+    const ch = h.ch && typeof h.ch === 'object' ? Object.keys(h.ch).filter((k) => !HIDE.test(k)) : [];
+    if (h.ch && typeof h.ch === 'object' && Object.keys(h.ch).length && !ch.length) return;
+    const what = (h.a === 'insert' ? 'إضافة المشروع' : h.a === 'delete' ? 'حذف' : 'تعديل') + (ch.length ? ': ' + ch.map((k) => LBL[k] || k).join('، ') : '');
+    ev.push({ t: h.t, u: p2N(h.u).split('@')[0], w: '📊 الموازنات — ' + what });
+  });
+  (data.est || []).forEach((e) => {
+    const lab = 'مقايسة ' + (e.n || '') + ' — ' + (e.c || '');
+    if (e.at) ev.push({ t: e.at, u: e.by, w: '📋 إضافة ' + lab });
+    if (e.ea) ev.push({ t: e.ea, u: e.eb, w: '📋 تعديل ' + lab });
+  });
+  ev.sort((a, b) => p2N(b.t).localeCompare(p2N(a.t)));
+  if (!ev.length) { box.appendChild(pjEl('div', 'qempty', 'مفيش تعديلات متسجلة للمشروع ده.')); return; }
+  ev.slice(0, 300).forEach((e) => { const r = pjEl('div', 'p2hist'); const d = new Date(e.t); r.append(pjEl('small', '', isNaN(d) ? p2N(e.t) : d.toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })), pjEl('b', '', e.w), pjEl('span', '', e.u || '')); box.appendChild(r); });
+}
+
+// ===================== (قديم) ربط الحصر والتحليل بالمشاريع =====================
 // بيربط: حصر الكميات (qt_projects) + تحليل الأسعار والموازنة (pa_projects) + موقف المشروع (mz_projects) + المقايسات (بحث بالاسم)
 const HUB = { list: [], cur: null, tab: 'qt' };
 function openHub() {
