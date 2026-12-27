@@ -38,10 +38,10 @@ export default function ProjectPage({ project: p, projects, reviewers, canEdit, 
   const [editing, setEditing] = useState(false)
   const [hist, setHist] = useState<HistoryEntry[] | null>(null)
   const [jump, setJump] = useState('')
+  const [showHist, setShowHist] = useState(false)
 
   useEffect(() => {
-    setHist(null)
-    if (canEdit) api.listHistory(p.id).then(setHist).catch(() => setHist([]))
+    setHist(null); setShowHist(false)
     if (!embedded || window.innerWidth < 900) window.scrollTo(0, 0)
   }, [p.id, canEdit, p.updated_at, embedded])
 
@@ -162,7 +162,16 @@ export default function ProjectPage({ project: p, projects, reviewers, canEdit, 
         </section>
 
 
+        {/* سجل التعديلات مستخبي: زرار صغير يفتحه (وبيتحمّل لما تدوس بس) */}
         {canEdit && (
+          <div className="pp-histbtn">
+            <button type="button" className="btn small" onClick={() => {
+              const o = !showHist; setShowHist(o)
+              if (o && hist == null) api.listHistory(p.id).then(setHist).catch(() => setHist([]))
+            }}>{showHist ? '▴ إخفاء سجل التعديلات' : '🕘 سجل التعديلات'}</button>
+          </div>
+        )}
+        {canEdit && showHist && (
           <section className="card pp-card pp-hist">
             <h2>سجل التعديلات على المشروع</h2>
             {hist == null ? <div className="spinner">جاري التحميل…</div> : <HistoryList items={hist} showProject={false} />}
