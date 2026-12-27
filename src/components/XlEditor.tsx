@@ -219,8 +219,10 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
     if (!wb || !body.current) return
     const g = clean ? geometryClean(wb, si, 1) : geometry(wb, si, 1)
     const w = (g.colLeft.length ? g.colLeft[g.colLeft.length - 1] + g.colW[g.colW.length - 1] : 0) + g.rhW
-    if (w > 0) setZ(Math.max(clean ? 0.5 : 0.3, Math.min(1, (body.current.clientWidth - 4) / w)))
+    if (w > 0) setZ(Math.max(MOB ? 0.6 : clean ? 0.5 : 0.3, Math.min(1, (body.current.clientWidth - 4) / w)))
   }
+  // لو الزووم المحفوظ على الموبايل صغير أوي (من الفتح على قد الشاشة القديم) نرجّعه لحجم مريح عشان الموبايل مايهنجش
+  useEffect(() => { if (MOB) { if (zx < 0.6) setZx(0.8); if (zc < 0.7) setZc(1) } }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // (الفتح على قد الشاشة لوحده اتشال: على الموبايل الزووم الصغير كان بيرسم خانات كتير مرة واحدة والموبايل بيهنج)
   const cf = useMemo(() => (eng ? new CondFmt(eng.wb, si, eng) : null), [eng, si])
   useEffect(() => { cf?.reset() }, [ver, cf])

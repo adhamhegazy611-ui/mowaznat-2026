@@ -52,7 +52,6 @@ export default function ProjectPage({ project: p, projects, reviewers, canEdit, 
   const rowColor = p.colors?.name
   const fl = p.files ?? []
   const of = (k: string) => fl.filter((f) => f.k === k)
-  const sameBat = useMemo(() => projects.filter((x) => x.battalion && x.battalion === p.battalion && x.id !== p.id), [projects, p])
 
   const openSheet = () => {
     if (!p.sheet_path) return
@@ -162,19 +161,6 @@ export default function ProjectPage({ project: p, projects, reviewers, canEdit, 
           </div>
         </section>
 
-        {sameBat.length > 0 && (
-          <section className="card pp-card pp-rel">
-            <h2>مشاريع تانية في {p.battalion} <span className="pp-sub">{sameBat.length.toLocaleString('ar-EG')}</span></h2>
-            <div className="pp-rl">
-              {sameBat.slice(0, 12).map((x) => (
-                <button key={x.id} onClick={() => onOpen(x.id)}>
-                  <span>{x.name}</span>
-                  <i title="لوحات · موازنة · ذاتي · عقود">{['st_drawings', 'st_budget', 'st_self', 'st_contracts'].map((k) => (x[k as keyof Project] === '✓' ? '●' : '○')).join('')}</i>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
 
         {canEdit && (
           <section className="card pp-card pp-hist">
