@@ -1641,8 +1641,8 @@ async function openApp(i, replace, q) {
   CUR = i;
   const st = { app: i };
   if (replace && history.state && history.state.app != null) history.replaceState(st, ''); else if (!replace || !history.state || history.state.app == null) history.pushState(st, '');
-  let s = null;
-  try { const { data } = await sb.auth.getSession(); s = data.session; } catch (x) {}
+  const s = await validSession();
+  if (!s) return;
   if (CUR !== i) return;
   let url = app.href + (q ? (app.href.includes('?') ? '&' : '?') + q : ''); // q: فتح حاجة معيّنة جوه النظام (زي موازنة مشروع)
   if (s) url += '#' + new URLSearchParams({ access_token: s.access_token, refresh_token: s.refresh_token, expires_in: String(s.expires_in || 3600), expires_at: String(s.expires_at || ''), token_type: 'bearer', type: 'magiclink' }).toString();
@@ -1656,17 +1656,38 @@ async function openApp(i, replace, q) {
 }
 // الأنظمة اللي جوه البوابة ما بتجددش الجلسة لوحدها (التجديد المتكرر من كذا مكان كان بيبوّظ الجلسة ويطلع شاشة دخول):
 // لما النظام يحتاج توكن جديد بيطلبه من البوابة، والبوابة بس هي اللي بتجدد
+// جلسة سليمة فعلًا: لو اتقفلت من السيرفر (اتعمل خروج من مكان تاني) نجدد، ولو مفيش فايدة نطلب دخول مرة واحدة هنا في البوابة
+let VS_P = null;
+function validSession() {
+  if (VS_P) return VS_P;
+  VS_P = (async () => {
+    let s = null;
+    try { s = (await sb.auth.getSession()).data.session; } catch (x) {}
+    if (!s) return null;
+    if (s.expires_at && s.expires_at * 1000 - Date.now() < 5 * 60 * 1000) {
+      try { const r = await sb.auth.refreshSession(); if (r.data && r.data.session) s = r.data.session; } catch (x) {}
+    }
+    try {
+      const { error } = await sb.auth.getUser(s.access_token);
+      if (error && (error.status === 401 || error.status === 403)) {
+        let ok = null;
+        try { const r = await sb.auth.refreshSession(); ok = r.data && r.data.session; } catch (x) {}
+        if (ok) return ok;
+        try { await sb.auth.signOut({ scope: 'local' }); } catch (x) {}
+        show(null); return null;
+      }
+    } catch (x) { /* نت مقطوع: نكمّل بالجلسة اللي معانا */ }
+    return s;
+  })().finally(() => setTimeout(() => { VS_P = null; }, 1500));
+  return VS_P;
+}
 const SSO_APPS = /^https:\/\/(mo2ysaaat|mowaznat-2026|hagz-moraga3a)\.vercel\.app$/;
 addEventListener('message', async (e) => {
   const d = e.data;
   if (!d || !SSO_APPS.test(e.origin) || !e.source) return;
   if (d.type === 'sso-logout') { try { await sb.auth.signOut({ scope: 'local' }); } catch (x) {} location.reload(); return; }
   if (d.type !== 'sso-get') return;
-  let s = null;
-  try { s = (await sb.auth.getSession()).data.session; } catch (x) {}
-  if (s && s.expires_at && s.expires_at * 1000 - Date.now() < 5 * 60 * 1000) {
-    try { const r = await sb.auth.refreshSession(); if (r.data && r.data.session) s = r.data.session; } catch (x) {}
-  }
+  const s = await validSession();
   const out = s ? { access_token: s.access_token, refresh_token: s.refresh_token, expires_in: s.expires_in, expires_at: s.expires_at, token_type: 'bearer', user: s.user } : null;
   try { e.source.postMessage({ type: 'sso', id: d.id, session: out }, e.origin); } catch (x) {}
 });
@@ -3880,10 +3901,10 @@ function pjPrint() {
 
 
 
-sb.auth.getSession().then(({ data }) => show(data.session));
+sb.auth.getSession().then(({ data }) => { show(data.session); if (data.session) validSession(); });
 sb.auth.onAuthStateChange((_ev, session) => setTimeout(() => show(session), 0));
 // رجوع للتاب بعد فترة: نتأكد إن الجلسة متجددة
-document.addEventListener('visibilitychange', () => { if (!document.hidden) sb.auth.getSession().then(({ data }) => { if (data.session) loadAdmin(data.session.user.id); }).catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) validSession().then((s) => { if (s) loadAdmin(s.user.id); }).catch(() => {}); });
 
 /* ===== حصر الكميات =====
    مشروع ← لوح DWG ← كل لوحة بند (كشط، حفر، ...). السيرفر بيقرا اللوحة ويرجّع المجموعات (هاتش/خطوط/بلوكات)
