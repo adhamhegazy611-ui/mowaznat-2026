@@ -882,3 +882,39 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 .card, .kpi, .sheet-wrap { box-shadow: 0 12px 30px rgba(0,0,0,.22) !important; border-color: rgba(255,255,255,.06) !important; }
 .sheet thead th { background: #23272e !important; color: #fff !important; border-color: #2c3138 !important; }
 @media print { body::before, body::after { display: none !important; } html { background: #fff; } }
+
+/* ===== نفس ترتيب المقايسات: الكروت اللي فوق غامقة شفافة، والجداول فاتحة برأس غامق ===== */
+.topbar { position: sticky; top: 0; z-index: 60; }
+.topbar .backbtn { border-color: #e8622a !important; color: #fff !important; background: rgba(232,98,42,.12) !important; font-weight: 800; }
+html.framed .topbar .portal-back { display: none !important; }
+.ptg-top, .pt-side { background: rgba(26,29,35,.8) !important; border: 1px solid rgba(255,255,255,.1) !important; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #e8e9ec; }
+.pt-top { border-bottom-color: rgba(255,255,255,.1) !important; }
+.ptg-top .pt-row h1, .pt-row b { color: #fff !important; }
+.ptg-top .pt-row h1 span, .pt-row b span { color: #9da1a8 !important; }
+.pt-q { background: rgba(255,255,255,.07) !important; border-color: rgba(255,255,255,.14) !important; color: #fff !important; }
+.pt-q::placeholder { color: #a9adb4; }
+.pt-chips button { background: rgba(255,255,255,.06) !important; border-color: rgba(255,255,255,.14) !important; color: #d7d9dd !important; }
+.pt-chips button i { color: #9da1a8 !important; }
+.pt-chips button.on { background: #e8622a !important; border-color: #e8622a !important; color: #fff !important; }
+.ptg-top .btn, .pt-row .btn { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.16); color: #e8e9ec; }
+.ptg-top .btn:hover, .pt-row .btn:hover { border-color: #e8622a; color: #fff; }
+.ptg-top .btn.primary, .pt-row .btn.primary { background: #e8622a !important; border-color: #e8622a !important; color: #fff !important; height: 44px; padding: 0 22px; font-size: 15.5px; font-weight: 800; box-shadow: 0 6px 18px rgba(232,98,42,.35); }
+.ptg-grp h2 { color: #f3a273 !important; }
+.ptg-grp h2 span { color: #9da1a8 !important; }
+.ptg-card { background: rgba(26,29,35,.78) !important; border: 1px solid rgba(255,255,255,.1) !important; border-top: 3px solid rgba(232,98,42,.7) !important; color: #e8e9ec !important; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 10px 26px rgba(0,0,0,.25) !important; }
+.ptg-card:hover { border-color: rgba(232,98,42,.6) !important; background: rgba(34,38,45,.88) !important; }
+.ptg-name { color: #fff; }
+.ptg-stg span { background: rgba(255,255,255,.08) !important; color: #b9bcc2 !important; }
+.ptg-stg span.ok { background: rgba(34,197,94,.16) !important; color: #86efac !important; }
+.ptg-stg span.no { background: rgba(239,68,68,.16) !important; color: #fca5a5 !important; }
+.ptg-blk { background: rgba(245,158,11,.14) !important; color: #fcd34d !important; }
+.ptg-foot { color: #9da1a8 !important; } .ptg-foot b { color: #fff !important; }
+.pt-gh { background: transparent !important; color: #f3a273 !important; }
+.pt-item { color: #e8e9ec !important; border-right-color: rgba(255,255,255,.12) !important; }
+.pt-item:hover { background: rgba(255,255,255,.06) !important; }
+.pt-item.on { background: rgba(232,98,42,.16) !important; border-color: rgba(232,98,42,.4) !important; }
+.pt-item.on .pt-name { color: #fff !important; }
+.pt-meta, .pt-amt { color: #9da1a8 !important; }
+.cs-t thead th { background: #23272e !important; color: #fff !important; border-color: #2c3138 !important; }
+.cs-t th.cs-qh:hover, .cs-t th.cs-qh.on { background: #2c3138 !important; color: #fff !important; box-shadow: inset 0 -3px 0 #e8622a; }
+.page-head h1 { color: #fff; } .page-head .sub, .page-head .date { color: #b9bcc2; }

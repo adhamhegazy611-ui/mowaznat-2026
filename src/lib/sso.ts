@@ -1,6 +1,8 @@
 /* جوه البوابة: النظام ما بيجددش الجلسة بنفسه — بياخد التوكن الجديد من البوابة.
    (كل نظام كان بيجدد نفس الجلسة لوحده، فالتوكن يتحرق والجلسة تبوظ وتطلع شاشة الدخول) */
-const PORTAL_ORIGIN = 'https://tasmemat.vercel.app'
+export const PORTAL_ORIGIN = 'https://tasmemat.vercel.app'
+/** جوه البوابة: «رجوع» بيرجع للتابة اللي قبلها في البوابة */
+export function portalBack() { try { window.parent.postMessage({ type: 'sso-back' }, PORTAL_ORIGIN) } catch { history.back() } }
 
 export const IN_PORTAL = (() => {
   try {

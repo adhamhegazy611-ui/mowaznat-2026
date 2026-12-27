@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, DEMO, type Session } from './lib/api'
+import { IN_PORTAL, portalBack } from './lib/sso'
 import type { Project, Reviewer } from './lib/types'
 import Login from './components/Login'
 import ProjectsPage from './components/ProjectsPage'
@@ -172,10 +173,14 @@ export default function App() {
         <header className="topbar">
           <a className="portal-back" href="https://tasmemat.vercel.app/" title="رجوع لبوابة الأنظمة">→ البوابة</a>
           <div className="brand"><span className="logo">س</span>موقف المشاريع في الاستشاري</div>
+          {IN_PORTAL ? (
+            <div className="user"><button className="backbtn" onClick={portalBack}>↩ رجوع</button></div>
+          ) : (
           <div className="user">
             <span className="who">{session.name}</span>
             <button onClick={() => api.signOut().then(loadSession)}>خروج</button>
           </div>
+          )}
         </header>
         <main><ConsPage toast={toast} /></main>
         {toastMsg && <div className="toast">{toastMsg}</div>}
@@ -204,6 +209,9 @@ export default function App() {
             <button onClick={() => bulkImport(projects, () => void loadProjects())} title="رفع ملفات موازنات كتير مرة واحدة وربط كل ملف بمشروعه">📥 استيراد موازنات</button>
           )}
         </nav>
+        {IN_PORTAL ? (
+          <div className="user"><button className="backbtn" onClick={portalBack}>↩ رجوع</button></div>
+        ) : (
         <div className="user">
           <span className="who">{session.name}</span>
           <span className="role">{ROLE_AR[session.role]}</span>
@@ -214,6 +222,7 @@ export default function App() {
           ) : null}
           <button onClick={() => api.signOut().then(DEMO ? loadProjects : loadSession)}>{DEMO ? 'ترجيع البيانات' : 'خروج'}</button>
         </div>
+        )}
       </header>
       <div className="road-strip" aria-hidden />
       {DEMO && (
