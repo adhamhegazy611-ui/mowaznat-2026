@@ -1373,6 +1373,16 @@ body.shell.in #apps .card:hover{background:rgba(34,38,45,.85)!important;border-c
 body.shell.in #apps .card h2{color:#fff!important}body.shell.in #apps .card p{color:#a9adb4!important}
 body.shell.in #apps .card .ic{background:rgba(232,98,42,.16)!important;color:#f08a52!important;box-shadow:none!important}
 body.shell.in #apps .card .go{background:transparent!important;border:1px solid rgba(255,255,255,.16)!important;color:#f08a52!important}
+
+/* المنظومة: شريط اسم النظام الكحلي اتشال (التاب المختار فوق كفاية) */
+body.shell #view .vbar{display:none}
+/* أدوات الحساب: تحت على اليمين في الرئيسية بس */
+.acct{display:none}
+body.shell.in:not(.viewing) .acct{display:flex;position:fixed;bottom:18px;right:18px;z-index:5;flex-direction:column;gap:6px;min-width:210px;background:rgba(26,29,35,.72);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:10px 12px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 12px 30px rgba(0,0,0,.3)}
+.acct b{color:#f3a273;font-size:12.5px;margin-bottom:2px}
+.acct button{all:unset;cursor:pointer;color:#e8e9ec;font-size:13.5px;font-weight:700;padding:7px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);text-align:right}
+.acct button:hover{border-color:#e8622a;color:#fff}
+@media (max-width:900px){body.shell.in:not(.viewing) .acct{position:static;margin:20px 0 0}}
 body.shell.in footer{position:relative;z-index:1;color:#8d9198}
 @media (max-width:700px){body.shell.in #apps .hero{padding-top:14px}body.shell.in #apps .hero h1{font-size:24px;line-height:1.5}}
 /* الشريط اللي فوق غامق في كل المنظومة */
@@ -1502,6 +1512,7 @@ body.shell.in footer{position:relative;z-index:1;color:#8d9198}
     </a>
   </div>
   </div>
+  <div class="acct" id="acctBox"><b>⚙️ الحساب</b><button type="button" id="acPw">🔑 تغيير كلمة المرور</button><button type="button" id="acUs" hidden>👥 المستخدمين والطلبات</button></div>
 </main>
 <footer>مكتب التصميمات</footer>
 
@@ -1593,6 +1604,7 @@ async function loadAdmin(uid) {
   IS_QT = !!(IS_ADMIN && ['adham_hegazy33', 'tasmemat2026'].includes(data.username));
   // إدارة الحسابات (الطلبات، كلمات السر) لحساب أدهم حجازي بس، مش لأي أدمن تاني
   IS_OWNER = !!(IS_ADMIN && data.username === 'adham_hegazy33');
+  if ($('acUs')) $('acUs').hidden = !IS_OWNER;
   $('reqBtn').classList.toggle('hidden', !IS_OWNER);
   $('paCard').hidden = !IS_ADMIN;
   $('qtCard').hidden = !IS_QT; if (!IS_QT && !IS_ADMIN) closeQT();
@@ -1801,6 +1813,7 @@ const SSO_APPS = /^https:\/\/(mo2ysaaat|mowaznat-2026|hagz-moraga3a)\.vercel\.ap
 addEventListener('message', async (e) => {
   const d = e.data;
   if (!d || !SSO_APPS.test(e.origin) || !e.source) return;
+  if (d.type === 'sso-back') { history.back(); return; }
   if (d.type === 'sso-logout') { try { await sb.auth.signOut({ scope: 'local' }); } catch (x) {} location.reload(); return; }
   if (d.type !== 'sso-get') return;
   const s = await validSession();
@@ -6419,6 +6432,9 @@ function qtExport() {
 }
 $('qtCard').onclick = (e) => { e.preventDefault(); openQT(); };
 $('hubCard').onclick = (e) => { e.preventDefault(); openP2(); };
+// أدوات الحساب (تغيير كلمة المرور / المستخدمين والطلبات) بقت هنا بس، مش جوه الأنظمة
+$('acPw').onclick = () => p2EstApp('tool=pw');
+$('acUs').onclick = () => p2EstApp('tool=users');
 
 // ===================== تابة «المشاريع»: كل حاجة عن المشروع في صفحة واحدة =====================
 // المشاريع من الموازنات + مقايسات كل مشروع (من شيت المقايسات اللي على المنظومة) + المشاكل + موقف الاستشاري + الملفات
