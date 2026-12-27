@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { ssoFetch, safeStorage, setPortalSessionHook } from './sso'
+import { ssoFetch, safeStorage, setPortalSessionHook, askPortal, IN_PORTAL } from './sso'
 import type { HistoryEntry, Profile, Project, ProjectInput, Reviewer, Role } from './types'
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
@@ -113,7 +113,14 @@ function supabaseApi(sb: SupabaseClient): Api {
         SSO = null
         try { await sb.auth.setSession(t) } catch { /* يكمّل بالجلسة العادية */ }
       }
-      const { data } = await sb.auth.getSession()
+      let { data } = await sb.auth.getSession()
+      // جوه البوابة: لو مفيش جلسة هنا (أو الجلسة اللي في الرابط اتقفلت) ناخد جلسة البوابة بدل ما نطلب باسورد
+      if (!data.session && IN_PORTAL) {
+        try {
+          const p = (await askPortal()) as { access_token?: string; refresh_token?: string } | null
+          if (p && p.access_token && p.refresh_token) { await sb.auth.setSession({ access_token: p.access_token, refresh_token: p.refresh_token }); data = (await sb.auth.getSession()).data }
+        } catch { /* */ }
+      }
       const u = data.session?.user
       if (!u) return null
       type Me = { username: string; role: Role | null; battalions: string[] | null }

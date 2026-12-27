@@ -10,7 +10,7 @@ export const IN_PORTAL = (() => {
   } catch { return false }
 })()
 
-function askPortal(): Promise<unknown> {
+export function askPortal(): Promise<unknown> {
   return new Promise((res, rej) => {
     const id = Math.random().toString(36).slice(2)
     const h = (e: MessageEvent) => {
