@@ -849,6 +849,9 @@ table.sheet { font-size: 13.5px; }
   .xe .xe-tools .btn.small { height: 34px; padding: 0 10px; font-size: 13px; }
   .xe .xe-seg button { padding: 0 10px; font-size: 13px; height: 34px; }
   .xe .xe-keys { display: none; }
+  .xe .xe-tools .xe-save { order: -3; }
+  .xe .xe-tools .xe-dl { order: -2; }
+  .xe .xe-bar .xe-fin { font-size: 16px; } /* 16px عشان الآيفون مايعملش زووم لوحده وانت بتكتب */
   .xe .xe-foot { min-height: 0; padding: 4px 6px; }
   .xe .xe-tabs { overflow-x: auto; flex-wrap: nowrap; max-width: 100%; }
   .xe .xe-tabs button { flex: 0 0 auto; }

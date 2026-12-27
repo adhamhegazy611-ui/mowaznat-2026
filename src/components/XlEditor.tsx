@@ -471,9 +471,11 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
       return
     }
     if (ed && !commit(null)) return
+    const a = anchorOf(r, c)
+    // الموبايل: دوسة تانية على نفس الخانة = تعديل (الكيبورد بيفتح على شريط المعادلة فوق)
+    if (MOB && !ed && !e.shiftKey && sel.r === a.r && sel.c === a.c && sel.r2 === (a.m ? a.m.r2 : a.r) && sel.c2 === (a.m ? a.m.c2 : a.c)) { barIn.current?.focus(); return }
     e.preventDefault(); root.current?.focus()
     if (e.shiftKey) { setSel((s) => ({ ...s, r2: r, c2: c })); return }
-    const a = anchorOf(r, c)
     setSel({ r: a.r, c: a.c, r2: a.m ? a.m.r2 : a.r, c2: a.m ? a.m.c2 : a.c }); drag.current = true
   }
   const onCellEnter = (r: number, c: number) => { if (drag.current && !ed) setSel((s) => ({ ...s, r2: r, c2: c })) }
@@ -703,8 +705,8 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
             <button type="button" className="btn small" onClick={undo} disabled={!undoS.current.length} title="تراجع (Ctrl+Z)">↶</button>
             <button type="button" className="btn small" onClick={redo} disabled={!redoS.current.length} title="إعادة (Ctrl+Y)">↷</button>
             <ZoomBar z={z} set={setZ} fit={fitW} />
-            {io.download && <button type="button" className="btn small" onClick={io.download}>⬇ تنزيل</button>}
-            <button type="button" className="btn small primary" onClick={() => void save()} disabled={!eng || saving || !dirty} title="Ctrl+S">💾 حفظ</button>
+            {io.download && <button type="button" className="btn small xe-dl" onClick={io.download} title="بينزل باسم المشروع ويفتح على Excel">⬇ تنزيل Excel</button>}
+            <button type="button" className="btn small primary xe-save" onClick={() => void save()} disabled={!eng || saving || !dirty} title="Ctrl+S">💾 حفظ</button>
             <button type="button" className="btn small" onClick={close}>✕ إغلاق</button>
           </div>
         </div>
@@ -725,6 +727,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
           <div className="xe-stat">
             {msg ? <b style={{ color: msg.bad ? '#c0392b' : '#1d7a45' }}>{msg.t}</b>
               : stats ? <>المجموع: <b>{fmtN(stats.s)}</b> · المتوسط: <b>{stats.n ? fmtN(stats.s / stats.n) : '—'}</b> · العدد: <b>{stats.cnt}</b></>
+                : MOB ? <span style={{ opacity: 0.75 }}>✏️ للتعديل: دوس على الخانة مرتين (أو اكتب في شريط fx فوق) وبعدين 💾 حفظ</span>
                 : <span className="xe-keys" style={{ opacity: 0.7 }}>Enter تأكيد · F2 تعديل · Ctrl+Z تراجع · Ctrl+C / Ctrl+V نسخ ولصق · Ctrl+D تكملة لتحت · Ctrl+S حفظ</span>}
           </div>
         </div>
