@@ -142,7 +142,7 @@ function supabaseApi(sb: SupabaseClient): Api {
       if (error) throw new Error(translateAuthError(error.message))
     },
     async signOut() {
-      await sb.auth.signOut()
+      await sb.auth.signOut({ scope: 'local' })
     },
     onAuthChange(cb) {
       const { data } = sb.auth.onAuthStateChange((event) => cb(event))
