@@ -851,6 +851,7 @@ table.sheet { font-size: 13.5px; }
   .xe .xe-keys { display: none; }
   .xe .xe-tools .xe-save { order: -3; }
   .xe .xe-tools .xe-dl { order: -2; }
+  .xe .xe-tools .xe-pr { order: -1; }
   .xe .xe-bar .xe-fin { font-size: 16px; } /* 16px عشان الآيفون مايعملش زووم لوحده وانت بتكتب */
   .xe .xe-foot { min-height: 0; padding: 4px 6px; }
   .xe .xe-tabs { overflow-x: auto; flex-wrap: nowrap; max-width: 100%; }

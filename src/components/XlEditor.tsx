@@ -7,6 +7,7 @@ import { Engine } from '../lib/xl/calc'
 import { addr, colName, isErr, shiftFormula, parseAddr, type V } from '../lib/xl/formula'
 import { xfCss, hAlign, shown, CondFmt, ptPx, colPx, type CS } from '../lib/xl/view'
 import { fmtValue } from '../lib/xl/fmt'
+import { printSheet } from '../lib/printSheet'
 import { buildXlsx } from '../lib/xl/save'
 
 export type XlIO = { load: () => Promise<ArrayBuffer>; save: (data: Uint8Array) => Promise<void>; download?: () => void }
@@ -169,6 +170,8 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
   const [zx, setZx] = useZoom('xe', 0.9), [zc, setZc] = useZoom('xec', 1)
   const z = clean ? zc : zx, setZ = clean ? setZc : setZx
   const [win, setWin] = useState({ top: 0, h: 900, left: 0, w: 1600 })
+  // الطباعة: بنرسم الشيت كله (مش اللي باين بس) على زووم 100% وبعدين نطبعه
+  const [pr, setPr] = useState<null | number>(null)
   const undoS = useRef<Act[]>([]), redoS = useRef<Act[]>([])
   const clip = useRef<Clip | null>(null)
   const body = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null), cellIn = useRef<HTMLInputElement>(null), barIn = useRef<HTMLInputElement>(null)
@@ -424,6 +427,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
       return
     }
     if (ctrl && (k === 's' || k === 'S' || k === 'س')) { e.preventDefault(); void save(); return }
+    if (ctrl && (k === 'p' || k === 'P' || k === 'ح')) { e.preventDefault(); startPrint(); return }
     if (ctrl && (k === 'z' || k === 'Z' || k === 'ئ')) { e.preventDefault(); undo(); return }
     if (ctrl && (k === 'y' || k === 'Y' || k === 'غ')) { e.preventDefault(); redo(); return }
     if (ctrl && (k === 'd' || k === 'D' || k === 'ي')) { e.preventDefault(); fill(true); return }
@@ -505,16 +509,16 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
     const frH = geo.frR ? geo.rowTop[geo.frR - 1] + geo.rowH[geo.frR - 1] : 0
     const viewTop = Math.max(0, win.top - HDR_H - frH + (geo.frR ? geo.rowTop[geo.frR] ?? 0 : 0))
     let i0 = geo.frR, i1 = geo.rows.length - 1
-    { let lo = geo.frR, hi = geo.rows.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (geo.rowTop[mid] + geo.rowH[mid] <= viewTop) lo = mid + 1; else hi = mid } i0 = Math.max(geo.frR, lo - 12) }
-    { const end = viewTop + win.h + 300; let j = i0; while (j < geo.rows.length - 1 && geo.rowTop[j] < end) j++; i1 = Math.min(geo.rows.length - 1, j + 12) }
+    if (pr == null) { let lo = geo.frR, hi = geo.rows.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (geo.rowTop[mid] + geo.rowH[mid] <= viewTop) lo = mid + 1; else hi = mid } i0 = Math.max(geo.frR, lo - 12) }
+    if (pr == null) { const end = viewTop + win.h + 300; let j = i0; while (j < geo.rows.length - 1 && geo.rowTop[j] < end) j++; i1 = Math.min(geo.rows.length - 1, j + 12) }
     // نوسّع لفوق عشان الخلايا المدموجة اللي بتبدأ قبل الشباك
     for (const m of sh.merges) { const a = geo.rIdx.get(m.r1), b2 = geo.rIdx.get(m.r2) ?? a; if (a != null && b2 != null && a < i0 && b2 >= i0 && a >= geo.frR) i0 = a }
     // الأعمدة اللي باينة بس (+ احتياطي)
     const frW = geo.frC ? geo.colLeft[geo.frC - 1] + geo.colW[geo.frC - 1] : 0
     const vl = Math.max(0, win.left - RH_W - frW + (geo.frC ? geo.colLeft[geo.frC] ?? 0 : 0))
     let j0 = geo.frC, j1 = geo.cols.length - 1
-    { let lo = geo.frC, hi = geo.cols.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (geo.colLeft[mid] + geo.colW[mid] <= vl) lo = mid + 1; else hi = mid } j0 = Math.max(geo.frC, lo - 4) }
-    { const end = vl + win.w + 400; let j = j0; while (j < geo.cols.length - 1 && geo.colLeft[j] < end) j++; j1 = Math.min(geo.cols.length - 1, j + 4) }
+    if (pr == null) { let lo = geo.frC, hi = geo.cols.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (geo.colLeft[mid] + geo.colW[mid] <= vl) lo = mid + 1; else hi = mid } j0 = Math.max(geo.frC, lo - 4) }
+    if (pr == null) { const end = vl + win.w + 400; let j = j0; while (j < geo.cols.length - 1 && geo.colLeft[j] < end) j++; j1 = Math.min(geo.cols.length - 1, j + 4) }
     for (const m of sh.merges) {
       const ra = geo.rIdx.get(m.r1) ?? -1, rb = geo.rIdx.get(m.r2) ?? ra
       if (rb < i0 && ra >= geo.frR) continue
@@ -694,6 +698,23 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
   const fmtN = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: 2 })
   const sel1 = active?.ext ? '🔗 المعادلة دي بتاخد من ملف تاني — قيمتها مش هتتغير هنا' : active?.part || active?.ft === 'array' ? '{ } معادلة مصفوفة' : ''
 
+  function startPrint() {
+    if (!eng || pr != null) return
+    if (ed && !commit(null)) return
+    setPr(z); setZ(1)
+  }
+  useEffect(() => {
+    if (pr == null || z !== 1) return
+    let off = false
+    const t = setTimeout(async () => {
+      const el = body.current?.querySelector('.xe-zoom') as HTMLElement | null
+      try { if (el && geo) await printSheet(el, (name || 'الموازنة').replace(/\.[^.]+$/, '') + (visible.length > 1 && sh ? ' - ' + sh.name : ''), { hdrH: geo.hdrH, rhW: geo.rhW }) }
+      catch (e) { setMsg({ t: 'مقدرتش أطبع: ' + (e as Error).message, bad: true }) }
+      if (!off) { setZ(pr); setPr(null) }
+    }, 120)
+    return () => { off = true; clearTimeout(t) }
+  }, [pr, z]) // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <div className="sv-back xe-back">
       <div className="sv xe" ref={root} tabIndex={0} onKeyDown={onKey}>
@@ -709,6 +730,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
             <button type="button" className="btn small" onClick={redo} disabled={!redoS.current.length} title="إعادة (Ctrl+Y)">↷</button>
             <ZoomBar z={z} set={setZ} fit={fitW} />
             {io.download && <button type="button" className="btn small xe-dl" onClick={io.download} title="بينزل باسم المشروع ويفتح على Excel">⬇ تنزيل Excel</button>}
+            <button type="button" className="btn small xe-pr" onClick={startPrint} disabled={!eng || pr != null} title="طباعة الشيت (Ctrl+P)">{pr != null ? '⏳ بيجهز…' : '🖨 طباعة'}</button>
             <button type="button" className="btn small primary xe-save" onClick={() => void save()} disabled={!eng || saving || !dirty} title="Ctrl+S">💾 حفظ</button>
             <button type="button" className="btn small" onClick={close}>✕ إغلاق</button>
           </div>
