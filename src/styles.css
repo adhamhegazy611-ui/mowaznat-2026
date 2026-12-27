@@ -918,3 +918,19 @@ html.framed .topbar .portal-back { display: none !important; }
 .cs-t thead th { background: #23272e !important; color: #fff !important; border-color: #2c3138 !important; }
 .cs-t th.cs-qh:hover, .cs-t th.cs-qh.on { background: #2c3138 !important; color: #fff !important; box-shadow: inset 0 -3px 0 #e8622a; }
 .page-head h1 { color: #fff; } .page-head .sub, .page-head .date { color: #b9bcc2; }
+
+/* ===== حركة خفيفة لما تفتح أي شاشة (زي البوابة والمقايسات) ===== */
+@keyframes rz { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+main > *, .ptg-card, .kpi, .card { animation: rz .38s cubic-bezier(.2,.8,.25,1) both; }
+main > *:nth-child(2) { animation-delay: .05s; } main > *:nth-child(n+3) { animation-delay: .1s; }
+.ptg-grid > .ptg-card:nth-child(2) { animation-delay: .04s; } .ptg-grid > .ptg-card:nth-child(3) { animation-delay: .08s; } .ptg-grid > .ptg-card:nth-child(n+4) { animation-delay: .12s; }
+.modal { animation: rz .25s ease both; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+/* الملخص والصفحات التانية: العناوين اللي على الخلفية فاتحة */
+.sum-head h1, .page-head h1, main > h1, main > h2 { color: #fff; }
+.section-title h2, .section-title { color: #fff !important; }
+.section-title .hint, .page-head .hint { color: #b9bcc2 !important; }
+.kpi { background: rgba(26,29,35,.8) !important; border: 1px solid rgba(255,255,255,.1) !important; color: #e8e9ec !important; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.kpi .k { color: #b9bcc2 !important; } .kpi .v, .kpi .v * { color: #fff !important; }
+.kpi .meter { background: rgba(255,255,255,.12) !important; }
+.kpi.click.on { background: rgba(232,98,42,.18) !important; border-color: #e8622a !important; }
