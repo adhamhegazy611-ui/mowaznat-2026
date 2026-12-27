@@ -327,3 +327,6 @@ function route() {
 window.onhashchange = route; route();
 if (SSO) authToken();
 loadStatus(); loadEntities(); loadProjects();
+
+/* جوه البوابة: «رجوع» بيرجع للتابة اللي قبلها */
+(function(){var b=document.getElementById('bkBack');if(!b||!IN_PORTAL)return;b.classList.remove('hidden');b.onclick=function(){try{parent.postMessage({type:'sso-back'},PORTAL_ORIGIN)}catch(e){history.back()}}})();

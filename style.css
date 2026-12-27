@@ -153,3 +153,29 @@ footer{text-align:center;color:var(--faint);font-size:12px;padding:0 0 30px}
 .top a.portal{color:#fff;text-decoration:none;font-size:13px;font-weight:600;border:1px solid #34507a;padding:7px 14px;border-radius:var(--r);white-space:nowrap}
 .top a.portal:hover{background:var(--navy2)}
 @media (max-width:560px){.brand span{display:none}.top .in{gap:10px;padding:0 12px}.top a.nav,.top a.portal{padding:6px 10px;font-size:12px}}
+
+/* ===== شكل المنظومة: صورة الهراسات خلفية + رمادي غامق وبرتقالي (زي البوابة والمقايسات والموازنات) ===== */
+:root{--navy:#23272e;--navy2:#2c3138;--navy3:#e8622a}
+html{background:#15181d}
+body{background:transparent!important;background-image:none!important;font-family:"Cairo","IBM Plex Sans Arabic",system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0;z-index:-2;background:#15181d url(/bg-roller.jpg) 28% 62%/cover no-repeat}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(20,23,28,.45) 0%,rgba(20,23,28,.78) 40%,rgba(20,23,28,.9) 100%)}
+.top{background:rgba(22,25,30,.94)!important;border-bottom:1px solid rgba(255,255,255,.08);position:sticky;top:0;z-index:50;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.mark{background:#e8622a;border-color:#e8622a}
+.brand span{color:#9da1a8}
+.top a.nav,.top .bkback{color:#e8e9ec;border:1px solid rgba(255,255,255,.16);background:transparent;border-radius:9px;padding:7px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.top a.nav:hover,.top .bkback:hover{border-color:#e8622a;background:rgba(232,98,42,.12);color:#fff}
+.top .bkback{border-color:#e8622a}
+.strip{display:none}
+.ph h1{color:#fff!important}.ph p{color:#b9bcc2!important}
+.panel{border:1px solid rgba(255,255,255,.06)!important;border-radius:14px!important;box-shadow:0 12px 30px rgba(0,0,0,.25)!important;overflow:hidden}
+.ph2{background:#23272e;border-bottom-color:#2c3138!important}
+.ph2 h2{color:#fff!important}
+.ph2 .n{background:#e8622a!important}
+.ph2 .mnav{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16);color:#e8e9ec}
+.ph2 .mtitle{color:#fff}
+.btn{background:#e8622a;border-color:#e8622a;border-radius:10px;font-weight:700}
+.btn:hover{background:#d4561f}
+.btn.ghost{background:#fff;color:var(--ink2);border-color:var(--line2)}
+.day.sel{background:#e8622a!important;border-color:#e8622a!important}
+.day.sel .cap s{background:rgba(255,255,255,.45)}.day.sel .cap s.t{background:#fff}
