@@ -208,7 +208,21 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
     })()
     return () => { dead = true; urls.forEach((u) => URL.revokeObjectURL(u)) }
   }, [wb])
-  const geo = useMemo(() => (wb ? (clean ? geometryClean(wb, si, z) : geometry(wb, si, z)) : null), [wb, si, z, clean, sh?.maxR, sh?.maxC, clean && ver]) // eslint-disable-line react-hooks/exhaustive-deps
+  // على الموبايل: مفيش تجميد صفوف/أعمدة في شكل Excel (كله بيتحرك مع بعض) والشيت بيفتح على قد عرض الشاشة
+  const MOB = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches
+  const geo = useMemo(() => {
+    if (!wb) return null
+    const g = clean ? geometryClean(wb, si, z) : geometry(wb, si, z)
+    return MOB && !g.clean ? { ...g, frR: 0, frC: 0 } : g
+  }, [wb, si, z, clean, sh?.maxR, sh?.maxC, clean && ver]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fitW = () => {
+    if (!wb || !body.current) return
+    const g = clean ? geometryClean(wb, si, 1) : geometry(wb, si, 1)
+    const w = (g.colLeft.length ? g.colLeft[g.colLeft.length - 1] + g.colW[g.colW.length - 1] : 0) + g.rhW
+    if (w > 0) setZ(Math.max(clean ? 0.5 : 0.3, Math.min(1, (body.current.clientWidth - 4) / w)))
+  }
+  const fitted = useRef(new Set<string>())
+  useEffect(() => { if (MOB && wb && !fitted.current.has(si + mode)) { fitted.current.add(si + mode); fitW() } }, [wb, si, mode]) // eslint-disable-line react-hooks/exhaustive-deps
   const cf = useMemo(() => (eng ? new CondFmt(eng.wb, si, eng) : null), [eng, si])
   useEffect(() => { cf?.reset() }, [ver, cf])
 
@@ -218,7 +232,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
     if (!sh) return
     const r = Math.max(1, sh.freeze.r + 1), c = Math.max(1, sh.freeze.c + 1); setSel({ r, c, r2: r, c2: c }); body.current?.scrollTo(0, 0)
     // أول مرة الشيت يفتح: نفس الزووم المحفوظ في الملف (زي Excel)
-    if (!zoomed.current.has(si)) { zoomed.current.add(si); if (sh.zoom && sh.zoom !== 100) setZx(Math.max(0.3, Math.min(2, sh.zoom / 100))) }
+    if (!MOB && !zoomed.current.has(si)) { zoomed.current.add(si); if (sh.zoom && sh.zoom !== 100) setZx(Math.max(0.3, Math.min(2, sh.zoom / 100))) }
   }, [si, eng]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // الشكل النضيف: نبدأ من أول صف بيانات بعد الهيدر
@@ -678,17 +692,17 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
   return (
     <div className="sv-back xe-back">
       <div className="sv xe" ref={root} tabIndex={0} onKeyDown={onKey}>
-        <div className="sv-hd" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <div className="sv-hd xe-hd" style={{ flexWrap: 'wrap', gap: 8 }}>
           <span className="file-link xls" style={{ pointerEvents: 'none' }}><span className="fi">XLS</span>{name || 'شيت الموازنة'}</span>
           <span className="sv-ro" style={{ background: dirty ? '#fff4e0' : '#e8f4ec', color: dirty ? '#9a5b00' : '#1d7a45' }}>{dirty ? '✏️ فيه تعديلات ماتحفظتش' : '✏️ تعديل'}</span>
-          <div style={{ display: 'flex', gap: 6, marginInlineStart: 'auto', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="xe-tools" style={{ display: 'flex', gap: 6, marginInlineStart: 'auto', flexWrap: 'wrap', alignItems: 'center' }}>
             <div className="xe-seg" role="group">
               <button type="button" className={clean ? 'on' : ''} onClick={() => setMode('clean')}>✨ شكل المنظومة</button>
               <button type="button" className={!clean ? 'on' : ''} onClick={() => setMode('excel')}>📗 شكل Excel</button>
             </div>
             <button type="button" className="btn small" onClick={undo} disabled={!undoS.current.length} title="تراجع (Ctrl+Z)">↶</button>
             <button type="button" className="btn small" onClick={redo} disabled={!redoS.current.length} title="إعادة (Ctrl+Y)">↷</button>
-            <ZoomBar z={z} set={setZ} />
+            <ZoomBar z={z} set={setZ} fit={fitW} />
             {io.download && <button type="button" className="btn small" onClick={io.download}>⬇ تنزيل</button>}
             <button type="button" className="btn small primary" onClick={() => void save()} disabled={!eng || saving || !dirty} title="Ctrl+S">💾 حفظ</button>
             <button type="button" className="btn small" onClick={close}>✕ إغلاق</button>
@@ -711,7 +725,7 @@ function Editor({ name, io, onClose }: { name: string; io: XlIO; onClose: () => 
           <div className="xe-stat">
             {msg ? <b style={{ color: msg.bad ? '#c0392b' : '#1d7a45' }}>{msg.t}</b>
               : stats ? <>المجموع: <b>{fmtN(stats.s)}</b> · المتوسط: <b>{stats.n ? fmtN(stats.s / stats.n) : '—'}</b> · العدد: <b>{stats.cnt}</b></>
-                : <span style={{ opacity: 0.7 }}>Enter تأكيد · F2 تعديل · Ctrl+Z تراجع · Ctrl+C / Ctrl+V نسخ ولصق · Ctrl+D تكملة لتحت · Ctrl+S حفظ</span>}
+                : <span className="xe-keys" style={{ opacity: 0.7 }}>Enter تأكيد · F2 تعديل · Ctrl+Z تراجع · Ctrl+C / Ctrl+V نسخ ولصق · Ctrl+D تكملة لتحت · Ctrl+S حفظ</span>}
           </div>
         </div>
       </div>

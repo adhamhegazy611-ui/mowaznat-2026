@@ -837,3 +837,20 @@ table.sheet { font-size: 13.5px; }
 .cs-qin input{border:0;outline:0;background:none;font:inherit;font-size:12.5px;font-weight:600;width:100%;min-width:0;padding:3px 2px}
 /* موقف الاستشاري: الكلام في نص الخانة */
 .cs-t th,.cs-t td,.cs-t td.c-text,.cs-t td.cs-notes,.cs-t td.cs-rev{text-align:center}
+
+/* شيت الموازنة على الموبايل: شريط أدوات سطر واحد بيتسحب، ومن غير سطر اختصارات الكيبورد */
+@media (max-width: 760px) {
+  .xe .xe-hd { padding: 8px 10px !important; gap: 6px !important; }
+  .xe .xe-hd > .file-link { max-width: 62%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+  .xe .xe-hd > .sv-ro { font-size: 12px; padding: 3px 8px; }
+  .xe .xe-tools { flex-wrap: nowrap !important; overflow-x: auto; width: 100%; margin-inline-start: 0 !important; padding-bottom: 2px; scrollbar-width: none; }
+  .xe .xe-tools::-webkit-scrollbar { display: none; }
+  .xe .xe-tools > * { flex: 0 0 auto; }
+  .xe .xe-tools .btn.small { height: 34px; padding: 0 10px; font-size: 13px; }
+  .xe .xe-seg button { padding: 0 10px; font-size: 13px; height: 34px; }
+  .xe .xe-keys { display: none; }
+  .xe .xe-foot { min-height: 0; padding: 4px 6px; }
+  .xe .xe-tabs { overflow-x: auto; flex-wrap: nowrap; max-width: 100%; }
+  .xe .xe-tabs button { flex: 0 0 auto; }
+  .xe .xe-bar .xe-ref { min-width: 44px; }
+}
