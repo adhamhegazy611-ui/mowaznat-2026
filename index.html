@@ -1602,7 +1602,7 @@ $('fUp').onsubmit = async (e) => {
   say($('mUp'), false, 'تعذّر إرسال الطلب، حاول تاني بعد شوية.');
 };
 
-$('out').onclick = async () => { await sb.auth.signOut(); show(null); };
+$('out').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); show(null); };
 
 // الأنظمة بتفتح جوه البوابة نفسها (من غير ما تروح لموقع تاني)، وبنفس الحساب من غير تسجيل دخول تاني
 const APPS = [...document.querySelectorAll('[data-sso]')].map((a) => ({ a, href: a.href.split('#')[0], name: a.querySelector('h2').textContent }));
@@ -1660,7 +1660,7 @@ const SSO_APPS = /^https:\/\/(mo2ysaaat|mowaznat-2026|hagz-moraga3a)\.vercel\.ap
 addEventListener('message', async (e) => {
   const d = e.data;
   if (!d || !SSO_APPS.test(e.origin) || !e.source) return;
-  if (d.type === 'sso-logout') { try { await sb.auth.signOut(); } catch (x) {} location.reload(); return; }
+  if (d.type === 'sso-logout') { try { await sb.auth.signOut({ scope: 'local' }); } catch (x) {} location.reload(); return; }
   if (d.type !== 'sso-get') return;
   let s = null;
   try { s = (await sb.auth.getSession()).data.session; } catch (x) {}
