@@ -1,0 +1,534 @@
+  if (QT.tab === 'det' && QT.ditem && QT.items.some((x) => x.id === QT.ditem)) {
+    const bk = pjEl('button', 'qbtn qback', '→ رجوع للبنود'); bk.type = 'button'; bk.onclick = () => { QT.tab = 'sum'; QT.ditem = null; qtProject(); };
+    m.appendChild(bk); qtDetails(m);
+  } else { QT.tab = 'sum'; qtSummary(m); }
+}
+const QT_ICON = { manual: '✎', area: '▦', volume: '⬛', section: '◩', length: '━', paint: '┅', count: '#', fill: '▲', cut: '▼', formula: 'ƒ' };
+// الأقسام الرئيسية (بالترتيب) — البند بيتحط في قسمه من اسمه
+const QT_SECS = [
+  ['kasht', 'أعمال الكشط والإزالة', '⛏', /كشط|إزال|ازال|تكسير|هدم|تطهير/],
+  ['hafr', 'أعمال الحفر', '▼', /حفر|قطع/],
+  ['ehlal', 'أعمال الإحلال', '◩', /إحلال|احلال/],
+  ['radm', 'أعمال الردم', '▲', /ردم|طبان|تسوية|ترابي/],
+  ['sen', 'أعمال طبقات الأساس (السن)', '▤', /سن ?\d|سن\b|أساس|اساس|FDR|دبش|مثبت/i],
+  ['asph', 'أعمال الأسفلت', '▬', /أسفلت|اسفلت|تشريب|لاصق|MC|RC|رابط|سطحي|مطب/i],
+  ['rasf', 'الأعمال التكميلية (بردورات وأرصفة ونيوجيرسي)', '▦', /بردور|انترلوك|إنترلوك|رصف|رصيف|بلاط|قدم|قدد|نيوجيرسي|نيوجرسي|نيوجرسى|نبوجرسى|كيستون|دكة|خرسان/],
+  ['sena', 'الأعمال الصناعية والصرف', '◫', /عداي|عبار|ماسور|برابخ|برب|غرف|غرفة|بلاع|منهول|صرف/],
+  ['mark', 'أعمال التخطيط والأمان', '┅', /تخطيط|دهان|علامات|لوحات|عواكس|متاريس|كابولي|جانتري|حواجز/],
+  ['etc', 'أعمال أخرى', '•', /./],
+];
+const qtSecOf = (item) => (QT_SECS.find((x) => x[3].test(item)) || QT_SECS[QT_SECS.length - 1]);
+function qtSummary(m) {
+  // شكل بسيط: خانة إضافة بند فوق، وتحتها جدول واحد بالبنود وكمياتها — الدوس على البند بيفتح اللوحة
+  const ab = pjEl('div', 'qsadd');
+  const nm = pjEl('input'); nm.type = 'text'; nm.placeholder = 'اسم البند (مثلاً: حفر تربة عادية)'; /* من غير اقتراحات — البند بيتكتب بإيدك */ nm.autocomplete = 'off';
+  const dl = pjEl('datalist'); dl.id = 'qtSumDL'; [...new Set(QT.items.map((x) => x.item).concat(QT_ITEMS))].forEach((v) => { const o = pjEl('option'); o.value = v; dl.appendChild(o); });
+  const fi = pjEl('input'); fi.type = 'file'; fi.accept = '.dwg,.dxf'; fi.hidden = true;
+  const fb = pjEl('button', 'qbtn on', '⬆ اختار اللوحة'); fb.type = 'button';
+  const hint = pjEl('span', 'qsah', 'والرقم يطلع على طول');
+  fb.onclick = () => { if (!nm.value.trim()) { hint.textContent = '✍️ اكتب اسم البند الأول'; hint.classList.add('err'); nm.focus(); return; } fi.click(); };
+  nm.oninput = () => { hint.textContent = 'والرقم يطلع على طول'; hint.classList.remove('err'); };
+  nm.onkeydown = (e) => { if (e.key === 'Enter') fb.click(); };
+  fi.onchange = () => { if (fi.files.length) qtAdd(nm.value.trim(), fi.files); };
+  const sb2 = pjEl('button', 'qbtn', 'Σ جمع بنود'); sb2.type = 'button'; sb2.title = 'بند جديد = مجموع كميات بندين أو أكتر'; sb2.onclick = () => qtFxDlg();
+  const rdb = pjEl('button', 'qbtn', '📏 أبعاد الطرق' + (QT.cur && QT.cur.roads && QT.cur.roads.length ? ' (' + QT.cur.roads.length + ')' : '')); rdb.type = 'button'; rdb.title = 'الطول والعرض — للمراجعة على مسطحات الأسفلت والسن'; rdb.onclick = qtRoadsDlg;
+  ab.append(nm, dl, fb, fi, hint, sb2, rdb); m.appendChild(ab);
+  const GS = qtGroups(); // البند الواحد سطر واحد (لو ليه كذا لوحة بتتجمع، والتفاصيل لما تدوس عليه)
+  if (!GS.length) { m.appendChild(pjEl('div', 'qempty', 'لسه مفيش بنود — اكتب اسم البند واختار اللوحة.')); return; }
+  const ord = (G) => QT_SECS.findIndex((x) => x[0] === (G.mode === 'formula' ? 'etc' : qtSecOf(G.item)[0]));
+  GS.sort((a, b) => ord(a) - ord(b));
+  let q = null;
+  if (GS.length > 12) { q = pjEl('input'); q.type = 'search'; q.placeholder = '🔍  دوّر على بند…'; q.className = 'qlq qsq'; m.appendChild(q); }
+  const T = pjEl('div', 'qst'); m.appendChild(T);
+  const hd = pjEl('div', 'qsr qsh'); hd.append(pjEl('span', 'n', 'البند'), pjEl('span', 'v', 'الكمية'), pjEl('span', 'u', '')); T.appendChild(hd);
+  const rows = [];
+  GS.forEach((G) => {
+    const x = G.rows[0];
+    const r = pjEl('div', 'qsr'); r.tabIndex = 0;
+    const n = pjEl('span', 'n'); n.appendChild(pjEl('b', '', x.item));
+    const vs = G.rows.flatMap((y) => (y.sel || []).filter((k) => /^V\|/.test(k)));
+    if (G.rows.every((y) => (y.sel || []).some((k) => /^V\|ok/.test(k)))) { const bd = pjEl('i', 'qvb ok', '✅'); bd.title = 'متراجع: ' + vs.map((k) => k.slice(5)).join(' · '); n.firstChild.appendChild(bd); }
+    else if (G.rows.some((y) => y.mode !== 'manual' && y.mode !== 'formula')) { const bd = pjEl('i', 'qvb', vs.length ? '⚠️ مش متراجع' : '⚠️ قديم — مش متراجع'); bd.title = 'مفيش في اللوحة رقم تاني أراجع عليه'; n.firstChild.appendChild(bd); }
+    const sub = G.rows.length > 1 ? G.rows.length + ' لوح' : x.mode === 'manual' ? 'يدوي' : x.mode === 'formula' ? 'محسوب من بنود' : (x.file_name || '').replace(/^\d+-/, '');
+    if (sub) n.appendChild(pjEl('small', '', sub + (qtOrigQ(x) != null && +x.thickness > 0 ? ' · × سمك ' + qtN(+x.thickness, 3) : '')));
+    { const rr = (x.mode === 'area' || x.mode === 'volume') && qtRoadArea(x.item, { mode: x.mode, th: +x.thickness || null }); // مراجعة على الطول والعرض
+      if (rr && G.qty > 0) { const ar = x.mode === 'volume' && +x.thickness ? G.qty / +x.thickness : +G.qty, df = (ar - rr.v) / rr.v * 100, ok = Math.abs(df) <= 3;
+        const t = pjEl('small', ok ? 'qrdok' : 'qrdbad', '📏 ' + (ok ? '✅ مطابق للطول × العرض' : '⚠️ مختلف عن الطول × العرض') + ' — المتوقع ' + qtN(rr.v) + ' م² · اللوحة ' + qtN(ar) + ' م² (' + (df >= 0 ? '+' : '') + qtN(df, 1) + '%)'); n.appendChild(t); } }
+    r.append(n, pjEl('span', 'v', qtN(G.qty)), pjEl('span', 'u', x.unit));
+    const open = () => { QT.tab = 'det'; QT.ditem = x.id; QT.dsec = (x.mode === 'formula' ? QT_SECS[QT_SECS.length - 1] : qtSecOf(x.item))[0]; qtProject(); window.scrollTo(0, 0); };
+    r.onclick = open; r.onkeydown = (e) => { if (e.key === 'Enter') open(); };
+    if (G.rows.some((y) => y.id === QT.flash)) { r.classList.add('flash'); QT.flash = null; }
+    T.appendChild(r); rows.push([r, x.item]);
+  });
+  // الإجمالي: الحفر = لوح الحفر + الإحلال، والردم = لوح الردم + الإحلال
+  const m3 = (G) => /م³|م3/.test(G.unit);
+  const sec = (k) => GS.filter((G) => G.mode !== 'formula' && qtSecOf(G.item)[0] === k && m3(G)).reduce((t, G) => t + +G.qty, 0);
+  const rp = sec('ehlal'), hf = sec('hafr'), rd = sec('radm');
+  if (rp > 0 && (hf > 0 || rd > 0)) {
+    const tt = pjEl('div', 'qstot');
+    if (hf > 0) tt.appendChild(pjEl('div', '', 'إجمالي الحفر (شامل الإحلال): ' + qtN(hf + rp) + ' م³'));
+    if (rd > 0) tt.appendChild(pjEl('div', '', 'إجمالي الردم (شامل الإحلال): ' + qtN(rd + rp) + ' م³'));
+    m.appendChild(tt);
+  }
+  if (q) q.oninput = () => { const f = q.value.trim(); rows.forEach(([r, t]) => { r.hidden = !!f && !t.includes(f); }); };
+}
+// خانة السمك في بنود الحفر والردم: لو اتكتب سمك → الكمية = الحجم × السمك (بعد ما توافق على الرقم)
+const qtOrigQ = (x) => { const k = (x.sel || []).find((y) => /^Q\|/.test(y)); return k ? +k.split('|')[1] : null; };
+const qtOrigU = (x) => { const k = (x.sel || []).find((y) => /^Q\|/.test(y)); return k ? (k.split('|')[2] || x.unit) : x.unit; };
+// البنود اللي ليها خانة سمك: الحفر/القطع والردم والإحلال والسن والأسفلت
+const qtHasTh = (x) => x && x.mode !== 'formula' && ['hafr', 'radm', 'ehlal', 'sen', 'asph'].includes(qtSecOf(x.item)[0]);
+async function qtItemArea(x) {
+  const { data } = await sb.from('qt_items').select('detail').eq('id', x.id).maybeSingle();
+  const gs = (data && data.detail && data.detail.groups) || [], sel = new Set(x.sel || []), seen = new Set(); let a = 0;
+  gs.forEach((g) => { const k = qtKey(g); if (!sel.has(k) || seen.has(k)) return; seen.add(k); if (+g.area > 0) a += +g.area; });
+  return a;
+}
+function qtThField(x) {
+  const w = pjEl('label', 'qth'); w.title = 'لو كتبت سمك: الكمية الموجودة × السمك';
+  const on = qtOrigQ(x) != null && +x.thickness > 0;
+  const inp = pjEl('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.placeholder = '—'; inp.value = on ? String(+x.thickness) : '';
+  w.append(pjEl('span', '', 'سمك'), inp, pjEl('span', '', 'م'));
+  { const sth = /احلال|إحلال/.test(x.item) && !on ? qtSoilTh() : null; if (sth) { const sb2 = pjEl('button', 'qsth', 'التقرير: ' + (+sth).toFixed(2)); sb2.type = 'button'; sb2.title = 'سمك طبقة الإحلال من تقرير التربة المعتمد — هيسألك قبل ما يطبق'; sb2.onclick = (e) => { e.preventDefault(); e.stopPropagation(); inp.value = String(sth); inp.onchange(); }; w.appendChild(sb2); } }
+  ['click', 'mousedown', 'keydown'].forEach((ev) => w.addEventListener(ev, (e) => e.stopPropagation()));
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); };
+  inp.onchange = async () => {
+    const raw = inp.value.trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g, '.');
+    const o = qtOrigQ(x);
+    if (!raw) {   // مسح السمك → ترجع الكمية الأصلية
+      if (o == null) return;
+      const u0 = qtOrigU(x); x.sel = (x.sel || []).filter((k) => !/^Q\|/.test(k)); x.thickness = null; x.qty = o; x.unit = u0;
+      await sb.from('qt_items').update({ sel: x.sel, thickness: null, qty: o, unit: u0 }).eq('id', x.id); await qtRecalc(); qtProject(); return;
+    }
+    let t = parseFloat(raw); if (!(t > 0)) { alert('اكتب السمك بالمتر (مثلاً 0.30)'); inp.value = on ? String(+x.thickness) : ''; return; }
+    if (/سم|cm/i.test(raw) || t > 3) t = t / 100;
+    const cur = o != null ? o : +x.qty, u0 = o != null ? qtOrigU(x) : x.unit, q = +(cur * t).toFixed(3);
+    const u1 = /م²|م2/.test(u0) ? 'م³' : u0;
+    if (!confirm('«' + x.item + '»\n\n' + qtN(cur) + ' ' + u0 + ' × السمك ' + qtN(t, 3) + ' م = ' + qtN(q) + ' ' + u1 + '\n\nتطبق؟')) { inp.value = on ? String(+x.thickness) : ''; return; }
+    x.sel = (x.sel || []).filter((k) => !/^Q\|/.test(k)).concat(['Q|' + cur + '|' + u0]); x.thickness = t; x.qty = q; x.unit = u1;
+    const { error } = await sb.from('qt_items').update({ sel: x.sel, thickness: t, qty: q, unit: u1 }).eq('id', x.id);
+    if (error) { alert('تعذّر الحفظ: ' + error.message); return; }
+    QT.flash = x.id; qtProject();
+  };
+  return w;
+}
+function qtRow(G) {
+  const x = G.rows[0], many = G.rows.length > 1;
+  const r = pjEl('div', 'qlr m-' + x.mode); r.tabIndex = 0;
+  const nm = pjEl('div', 'nm'); nm.append(pjEl('i', '', QT_ICON[x.mode] || '•'));
+  const tt = pjEl('div', 'tt'); tt.appendChild(pjEl('b', '', x.item));
+  const fp = x.mode === 'fill' ? G.rows.map(qtFillParts).find(Boolean) : null;
+  const sub = G.rows.every((y) => y.mode === 'manual') ? 'كمية يدوي' + (x.note ? ' — ' + x.note : '') : many ? G.rows.length + (G.rows.some((y) => y.mode === 'manual') ? ' (لوح + يدوي)' : ' لوح') + (fp && fp.k && fp.digs.length ? ' · سطح + إحلال' : '') : fp && fp.k ? (fp.digs.length ? 'سطح الفرق + إحلال الحفر × ' + qtN(fp.k, 3) : 'سطح الفرق') : (x.file_name || '').replace(/^\d+-/, '');
+  tt.appendChild(pjEl('small', '', sub));
+  if (!many && QT_EW.test(x.item) && x.mode !== 'formula' && x.mode !== 'manual') tt.appendChild(qtThField(x));
+  nm.appendChild(tt);
+  const qv = pjEl('div', 'qv'); qv.append(pjEl('b', '', qtN(G.qty)), pjEl('span', '', x.unit));
+  const ac = pjEl('div', 'ac');
+  const btn = (t, c, f, ttl) => { const b = pjEl('button', c, t); b.type = 'button'; if (ttl) b.title = ttl; b.onclick = (e) => { e.stopPropagation(); f(); }; ac.appendChild(b); };
+  btn('التفاصيل', 'qlink', () => qtShowItem(x.id));
+  btn('✎ الاسم', 'qlink', () => qtRename(G), 'تغيير اسم البند');
+  if (x.mode !== 'formula') btn('+ لوحة', 'qlink', () => qtAdd(x.item), 'ضيف لوحة تانية لنفس البند');
+  btn('حذف', 'qlink red', async () => {
+    if (!confirm('حذف بند «' + x.item + '»' + (many ? ' بكل لوحه (' + G.rows.length + ')' : '') + '؟')) return;
+    const paths = G.rows.map((y) => y.file_path).filter(Boolean); if (paths.length) await qtRm(paths);
+    const ids = G.rows.map((y) => y.id); await sb.from('qt_items').delete().in('id', ids); QT.items = QT.items.filter((y) => !ids.includes(y.id)); await qtRecalc(); qtProject();
+  });
+  r.append(nm, ac, qv);
+  r.onclick = () => qtShowItem(x.id); r.onkeydown = (e) => { if (e.key === 'Enter') qtShowItem(x.id); };
+  if (G.rows.some((y) => y.id === QT.flash)) { r.classList.add('flash'); QT.flash = null; }
+  return r;
+}
+function qtTile(G, g) {
+  {
+    const x = G.rows[0], many = G.rows.length > 1;
+    const t = pjEl('div', 'qtile m-' + x.mode);
+    const tn = pjEl('div', 'tn'); tn.append(pjEl('i', '', QT_ICON[x.mode] || '•'), pjEl('span', '', x.item));
+    if (many) tn.appendChild(pjEl('em', 'cnt', G.rows.length + ' لوح'));
+    const tq = pjEl('div', 'tq'); tq.append(pjEl('b', '', qtN(G.qty)), pjEl('span', '', x.unit));
+    const tf = pjEl('div', 'tf');
+    const dt = pjEl('button', 'qlink', 'التفاصيل ←'); dt.type = 'button'; dt.onclick = () => qtShowItem(x.id);
+    const dl = pjEl('button', 'qlink red', 'حذف'); dl.type = 'button';
+    dl.onclick = async () => {
+      const users = QT.items.filter((y) => y.mode === 'formula' && qtFxTerms(y).some((tt) => { const fg = qtFxGroup(tt); return fg && fg.key === G.key; }));
+      if (!confirm('حذف بند «' + x.item + '»' + (many ? ' بكل لوحه (' + G.rows.length + ')' : '') + '؟' + (users.length ? '\nالبند ده داخل في حسبة: ' + users.map((y) => y.item).join('، ') : ''))) return;
+      const paths = G.rows.map((y) => y.file_path).filter(Boolean); if (paths.length) await qtRm(paths);
+      const ids = G.rows.map((y) => y.id); await sb.from('qt_items').delete().in('id', ids); QT.items = QT.items.filter((y) => !ids.includes(y.id)); await qtRecalc(); qtProject();
+    };
+    const fp = x.mode === 'fill' ? G.rows.map(qtFillParts).find(Boolean) : null;
+    let foot;
+    if (x.mode === 'formula') { dt.textContent = 'الحسبة ←'; t.classList.add('fx'); foot = qtFxText(x, true); }
+    else if (many) foot = fp && fp.k && fp.digs.length ? 'سطوح + إحلال × ' + qtN(fp.k, 3) : 'مجموع ' + G.rows.length + ' لوح';
+    else foot = fp && fp.k ? (fp.digs.length ? 'سطح + إحلال × ' + qtN(fp.k, 3) : 'سطح — الإحلال يتضاف مع لوحة الحفر') : (x.file_name || '').replace(/^\d+-/, '');
+    tf.append(pjEl('span', '', foot), pjEl('span', 'sp'));
+    if (x.mode !== 'formula') { const pl = pjEl('button', 'qlink', '+ لوحة'); pl.type = 'button'; pl.title = 'ضيف لوحة تانية لنفس البند'; pl.onclick = () => qtAdd(x.item); tf.appendChild(pl); }
+    tf.append(dt, dl);
+    t.append(tn, tq, tf);
+    if (G.rows.some((y) => y.id === QT.flash)) { t.classList.add('flash'); QT.flash = null; }
+    g.appendChild(t);
+  }
+}
+async function qtDetails(m) {
+  const box = pjEl('div'); box.appendChild(pjEl('div', 'qempty', 'جاري التحميل…')); m.appendChild(box);
+  const { data } = await sb.from('qt_items').select('id,detail').eq('project_id', QT.cur.id);
+  const det = {}; (data || []).forEach((x) => { det[x.id] = x.detail; });
+  box.textContent = '';
+  // تابات بالأقسام ← البنود كأزرار ← تفاصيل البند المختار بس (من غير ما تنزل لآخر الصفحة)
+  const secOf = (x) => (x.mode === 'formula' ? QT_SECS[QT_SECS.length - 1] : qtSecOf(x.item));
+  const bySec = new Map(); QT.items.forEach((x) => { const k = secOf(x)[0]; if (!bySec.has(k)) bySec.set(k, []); bySec.get(k).push(x); });
+  const secs = QT_SECS.filter(([k]) => bySec.has(k));
+  if (!secs.length) return;
+  if (!bySec.has(QT.dsec)) QT.dsec = secs[0][0];
+  let list = bySec.get(QT.dsec);
+  if (!list.some((x) => x.id === QT.ditem)) QT.ditem = list[0].id;
+  const tb = pjEl('div', 'qdtabs');
+  secs.forEach(([k, name, ic]) => { const b0 = pjEl('button', k === QT.dsec ? 'on' : '', ic + '  ' + name + ' (' + bySec.get(k).length + ')'); b0.type = 'button'; b0.onclick = () => { QT.dsec = k; QT.ditem = null; qtProject(); }; tb.appendChild(b0); });
+  const ib = pjEl('div', 'qditems');
+  list.forEach((x) => { const b0 = pjEl('button', x.id === QT.ditem ? 'on' : ''); b0.type = 'button'; b0.append(pjEl('b', '', x.item), pjEl('span', '', qtN(x.qty) + ' ' + x.unit)); b0.title = (x.file_name || '').replace(/^\d+-/, ''); b0.onclick = () => { QT.ditem = x.id; qtProject(); }; ib.appendChild(b0); });
+  const cur = list.find((x) => x.id === QT.ditem);
+  const G = qtGroupOf(cur) || { item: cur.item, rows: [cur], qty: +cur.qty, unit: cur.unit, mode: cur.mode };
+  const top = pjEl('div', 'qitop');
+  const tl = pjEl('div', 'qitl'); tl.append(pjEl('h2', '', cur.item), pjEl('div', 'qiq', qtN(+G.qty) + ' ' + cur.unit + (G.rows.length > 1 ? '  (' + G.rows.length + ' لوح)' : '')));
+  top.appendChild(tl);
+  const acts = pjEl('div', 'qiac');
+  if (qtHasTh(cur) && G.rows.length === 1) acts.appendChild(qtThField(cur));
+  const ab = (t, c, f) => { const b0 = pjEl('button', 'qbtn sm' + (c ? ' ' + c : ''), t); b0.type = 'button'; b0.onclick = f; acts.appendChild(b0); };
+  ab('✎ الاسم', '', () => qtRename(G));
+  if (cur.mode !== 'formula') ab('+ لوحة لنفس البند', '', () => qtAdd(cur.item));
+  ab('حذف', 'danger', async () => {
+    if (!confirm('حذف بند «' + cur.item + '»' + (G.rows.length > 1 ? ' بكل لوحه (' + G.rows.length + ')' : '') + '؟')) return;
+    const paths = G.rows.map((y) => y.file_path).filter(Boolean); if (paths.length) await qtRm(paths);
+    const ids = G.rows.map((y) => y.id); await sb.from('qt_items').delete().in('id', ids); QT.items = QT.items.filter((y) => !ids.includes(y.id)); await qtRecalc(); QT.tab = 'sum'; QT.ditem = null; qtProject();
+  });
+  top.appendChild(acts);
+  box.append(top, ...G.rows.map((y, i) => qtDetailCard(y, det[y.id], G.rows.length > 1 ? i + 1 : undefined)));
+  // اللوح اللي اترفعت قبل القراءة الكاملة: نعيد قراءتها في الخلفية (الكمية والحسبة زي ما هي)
+  for (const x of QT.items.filter((y) => y.id === QT.ditem && y.file_path && det[y.id] && det[y.id].groups && !det[y.id].inv)) {
+    if (QT.tab !== 'det') break;
+    const card = document.getElementById('qti-' + x.id); if (card) card.classList.add('upd');
+    const d2 = await qtRefresh(x, det[x.id]);
+    const card2 = document.getElementById('qti-' + x.id);
+    if (d2 && card2) { det[x.id] = d2; const no = card2.dataset.no ? +card2.dataset.no : undefined; card2.replaceWith(qtDetailCard(x, d2, no)); } else if (card2) card2.classList.remove('upd');
+  }
+}
+async function qtRefresh(x, d) {
+  try {
+    const { data: { session: s } } = await sb.auth.getSession();
+    const r = await fetch('/api/qt', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token }, body: JSON.stringify({ path: x.file_path }) });
+    const R = await r.json(); if (!r.ok || !R.groups) return null; qtCF(R);
+    const sel = (x.sel || []).filter((k) => !QT_XK.test(k)); const keys = new Set(R.groups.map(qtKey));
+    if (!sel.every((k) => keys.has(k))) return null; // الحسبة القديمة مش موجودة بنفس الشكل — نسيبها
+    const keepK = new Set(sel);
+    const sl = qtSlim(R.groups, keepK, R.inv), groups = sl.keep;
+    const nd = { ...d, groups, bbox: R.bbox, warnings: R.warnings || [], inv: sl.inv, _cf: 1 };
+    const { error } = await sb.from('qt_items').update({ detail: nd }).eq('id', x.id);
+    return error ? null : nd;
+  } catch (e) { return null; }
+}
+async function qtShowItem(id) {
+  const x = QT.items.find((y) => y.id === id); if (x) { QT.dsec = (x.mode === 'formula' ? QT_SECS[QT_SECS.length - 1] : qtSecOf(x.item))[0]; QT.ditem = id; }
+  QT.tab = 'det'; qtProject();
+  setTimeout(() => { const el = document.getElementById('qti-' + id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 600);
+}
+
+// ===== مراجعة الأرض الطبيعية بالقمر الصناعي: ICESat-2 (ليزر ناسا 2018 → 2026، ±30سم) + Copernicus (2011–2015) =====
+// السيرفر الكبير بيقارن سطوح اللوحة بنقط القمر، والصفحة بتختار آخر مرور قبل تاريخ بداية المشروع
+// الحكم على الحفر والردم: هل الأرض الطبيعية في اللوحة اتحطت أوطى في الردم / أعلى في الحفر عن الحقيقة؟
+// بناخد مرات مرور القمر قبل بداية المشروع، ونشيل الفرق الثابت في الروبير من أرض محدش لمسها في نفس المرة
+function qtCutFillBox(cf, start) {
+  const box = pjEl('div', 'qsatc'), reg = cf.reg || {}, cal = cf.calib || {};
+  box.appendChild(pjEl('b', '', '⛏ هل كمية الحفر والردم مضروبة؟'));
+  if (!start) { box.appendChild(pjEl('div', 'qhint', 'اكتب تاريخ بداية المشروع الأول.')); return box; }
+  const calOf = (t) => (cal[t] && cal[t][0] >= 8 ? cal[t][1] : reg.dz);
+  if (reg.dz != null) box.appendChild(pjEl('div', 'qhint', 'مناسيب اللوحة ' + (reg.dz < 0 ? 'أعلى' : 'أوطى') + ' من منسوب البحر الحقيقي بـ ' + qtN(Math.abs(reg.dz), 2) + ' م في كل حتة (روبير اللوحة مختلف) — الفرق ده اتشال قبل المقارنة' + (reg.dx || reg.dy ? '، واللوحة اتزحزحت ' + qtN(Math.hypot(reg.dx, reg.dy), 1) + ' م عشان تركب على الأرض' : '') + '.'));
+  const bad = reg.mad != null && reg.mad > 0.8;
+  if (bad) box.appendChild(pjEl('div', 'qsatv', '⚠️ حتى في الأرض اللي محدش لمسها، شكل الأرض الطبيعية في اللوحة مش راكب على القمر (فرق ±' + qtN(reg.mad, 2) + ' م من نقطة لنقطة). يعني الرفع نفسه مش مطابق للطبيعة — اطلب نقط مساحة (GPS) على الطبيعة للتأكد.'));
+  (cf.links || []).forEach((L) => {
+    const ds = Object.keys(L.byDate || {}).filter((t) => t <= start).sort();
+    const row = pjEl('div', 'qhint'); row.appendChild(pjEl('b', '', '«' + L.vol + '» (' + L.base + ' ← ' + L.comp + ')'));
+    box.appendChild(row);
+    [['cut', 'الحفر', L.cut, L.cutA, -1], ['fill', 'الردم', L.fill, L.fillA, 1]].forEach(([k, nm, Q, A, sg]) => {
+      if (!(Q > 0)) return;
+      const per = ds.map((t) => { const v = L.byDate[t][k], c = calOf(t); return v && c != null ? { t, n: v[0], d: v[1] - c } : null; }).filter(Boolean);
+      const N = per.reduce((a, p) => a + p.n, 0);
+      const line = pjEl('div', 'qsatv');
+      if (!per.length || N < 6) { line.textContent = '◻️ ' + nm + ' (' + qtN(Q) + ' م³): القمر ماقاسش كفاية جوه منطقة ' + nm + ' قبل ' + start + ' (' + N + ' نقطة) — مش هقدر أحكم.'; box.appendChild(line); return; }
+      const m = per.reduce((a, p) => a + p.d * p.n, 0) / N;
+      const sd = per.length > 1 ? Math.sqrt(per.reduce((a, p) => a + (p.d - m) ** 2, 0) / (per.length - 1)) / Math.sqrt(per.length) : 0;
+      const unc = Math.max(0.15, sd, (reg.mad || 0.3) / Math.sqrt(N) * 1.5), lim = Math.max(0.3, 2 * unc);
+      const infl = sg * m; // + = الكمية في اللوحة أكبر من الحقيقة
+      const dv = Math.abs(m) * (A || 0), du = unc * (A || 0);
+      const txt = nm + ' (' + qtN(Q) + ' م³): الأرض في اللوحة ' + (m < 0 ? 'أعلى' : 'أوطى') + ' من الحقيقة بـ ' + qtN(Math.abs(m), 2) + ' م ± ' + qtN(unc, 2) + ' (' + N + ' نقطة في ' + per.length + ' مرة مرور قبل البداية)';
+      if (Math.abs(m) <= lim || bad) line.textContent = (bad ? '⚠️ ' : '✅ ') + txt + (bad ? ' — بس دقة المطابقة ضعيفة، فالحكم مش أكيد.' : ' — في حدود دقة القمر، مفيش دليل إن الكمية مضروبة.');
+      else if (infl > 0) line.textContent = '⛔ ' + txt + ' — يعني ' + nm + ' في اللوحة زيادة حوالي ' + qtN(dv) + ' م³ (± ' + qtN(du) + ') عن الحقيقة.';
+      else line.textContent = '⚠️ ' + txt + ' — ده يقلّل ' + nm + ' مش يزوّده (حوالي ' + qtN(dv) + ' م³).';
+      box.appendChild(line);
+    });
+  });
+  box.appendChild(pjEl('small', 'qhint', 'القمر ICESat-2 بيقيس كل 20 م على خطوط مروره، ودقته حوالي 20 سم في الأرض المستوية. الحكم بيعتمد على المرات اللي عدّى فيها قبل تاريخ البداية.'));
+  return box;
+}
+function qtSatBox(x, d) {
+  const box = pjEl('div', 'qsat'), hd = pjEl('div', 'qsath');
+  const bt = pjEl('button', 'qbtn sm', '🛰 مراجعة الأرض الطبيعية بالقمر الصناعي'); bt.type = 'button';
+  const out = pjEl('div'); hd.appendChild(bt); box.append(hd, out);
+  const jid = ((x.sel || []).find((k) => /^D\|/.test(k)) || '').slice(2);
+  const sel = new Set(x.sel || []), G = d.groups || [];
+  const pairs = G.filter((g) => g.src === 's2s' && sel.has(qtKey(g)));
+  const grounds = [...new Set(pairs.map((g) => g.baseName).filter(Boolean))];
+  const fmtD = (t) => String(t || '').slice(0, 10);
+  const render = (dem, start) => {
+    out.textContent = '';
+    if (!dem || dem.err || dem.note) { out.appendChild(pjEl('div', 'qhint', '⚠️ ' + ((dem && (dem.err || dem.note)) || 'مفيش نتيجة'))); return; }
+    const is2 = dem.is2 || {}, S = (is2.surfaces || []), C = dem.surfaces || [];
+    out.appendChild(pjEl('div', 'qhint', 'مكان اللوحة: ' + (dem.crs || '') + ' · مرات مرور القمر ICESat-2 فوق المشروع: ' + Object.keys(is2.dates || {}).length + ' (' + (is2.n || 0) + ' نقطة أرض) · تاريخ بداية المشروع: ' + (start || '—')));
+    if (dem.cf && dem.cf.links && dem.cf.links.length) out.appendChild(qtCutFillBox(dem.cf, start));
+    const names = grounds.length ? grounds : S.slice().sort((a, b) => b.n - a.n).slice(0, 3).map((s0) => s0.name);
+    const noPts = ((dem.cmr && dem.cmr.dates) || []).filter((t) => !(is2.dates || {})[t]);
+    if (noPts.length) out.appendChild(pjEl('div', 'qhint', 'مرات عدّى فيها القمر من غير ما يقيس الأرض (سحاب/غبار أو المسار برة اللوحة): ' + noPts.filter((t) => t >= '2024').join('، ')));
+    if (!grounds.length) out.appendChild(pjEl('div', 'qhint', 'البند ده محسوب من سطح فرق Civil، فمش عارف أنهي سطح هو الأرض الطبيعية — دي السطوح اللي القمر عدى عليها:'));
+    names.forEach((nm) => {
+      const s0 = S.find((z) => z.name === nm), c0 = C.find((z) => z.name === nm), pr = pairs.find((g) => g.baseName === nm);
+      const cd = pjEl('div', 'qsatc'); cd.appendChild(pjEl('b', '', 'الأرض الطبيعية في اللوحة: «' + (nm || 'بدون اسم') + '»'));
+      if (!s0 || !s0.byDate) { cd.appendChild(pjEl('div', 'qhint', 'القمر ICESat-2 ماعداش فوق السطح ده.' + (c0 ? ' مقارنة بخريطة 2011–2015: الأرض كانت ' + (c0.median >= 0 ? 'أعلى' : 'أوطى') + ' بـ ' + qtN(Math.abs(c0.median), 2) + ' م' : ''))); out.appendChild(cd); return; }
+      const ds = Object.keys(s0.byDate).sort(), base = start ? ds.filter((t) => t <= start).pop() : null, last = ds[ds.length - 1];
+      const tb = pjEl('table', 'qsatt'), h = pjEl('tr'); ['تاريخ مرور القمر', 'نقط', 'الفرق (القمر − اللوحة)', ''].forEach((t) => h.appendChild(pjEl('th', '', t))); tb.appendChild(h);
+      ds.forEach((t) => { const [n, md] = s0.byDate[t], tr = pjEl('tr', t === base ? 'b' : ''); tr.append(pjEl('td', '', t), pjEl('td', '', String(n)), pjEl('td', '', (md >= 0 ? '+' : '') + qtN(md, 2) + ' م'), pjEl('td', '', t === base ? '← قبل بداية المشروع' : t === last ? '← آخر مرة' : '')); tb.appendChild(tr); });
+      cd.appendChild(tb);
+      if (!start) cd.appendChild(pjEl('div', 'qhint', 'اكتب تاريخ بداية المشروع عشان أحدد المرة اللي قبل البداية.'));
+      else if (!base) cd.appendChild(pjEl('div', 'qhint', '⚠️ القمر ماعداش فوق السطح ده قبل ' + start + ' — أول مرة ' + ds[0] + '. المقارنة بخريطة 2011–2015: ' + (c0 ? (c0.median >= 0 ? '+' : '') + qtN(c0.median, 2) + ' م' : '—')));
+      else {
+        const [n, md] = s0.byDate[base], am = Math.abs(md);
+        const v = n < 5 ? ['⚠️', 'نقط قليلة (' + n + ') — المقارنة على خط واحد بس'] : am <= 0.5 ? ['✅', 'الأرض الطبيعية في اللوحة مطابقة للقمر الصناعي قبل بداية المشروع'] : am <= 1.5 ? ['⚠️', 'فيه فرق ' + qtN(am, 2) + ' م — محتاج مراجعة'] : ['⛔', 'فرق كبير ' + qtN(am, 2) + ' م — الأرض الطبيعية في اللوحة ' + (md > 0 ? 'أوطى' : 'أعلى') + ' من الحقيقة قبل بداية المشروع'];
+        cd.appendChild(pjEl('div', 'qsatv', v[0] + ' ' + v[1] + ' (مرور ' + base + ')'));
+        const gapM = Math.round((new Date(start) - new Date(base)) / (30.4 * 864e5));
+        if (gapM > 6) cd.appendChild(pjEl('div', 'qhint', '⚠️ آخر مرة القمر قاس السطح ده قبل البداية كانت من ' + gapM + ' شهر — لو حصل شغل في الأرض في الفترة دي مش هيبان.'));
+        if (pr && n >= 5) { const A = (pr.cutA || 0) + (pr.fillA || 0) || pr.area || 0, dv = md * A; cd.appendChild(pjEl('div', 'qhint', 'تأثير تقريبي على الكمية: ' + (md > 0 ? 'الحفر يزيد / الردم يقل' : 'الحفر يقل / الردم يزيد') + ' بحوالي ' + qtN(Math.abs(dv)) + ' م³ (الفرق × مسطح ' + qtN(A) + ' م²) — تقدير من نقط على خطوط مرور القمر بس.')); }
+      }
+      if (c0) cd.appendChild(pjEl('small', 'qhint', 'للمقارنة — خريطة Copernicus (2011–2015): الفرق ' + (c0.median >= 0 ? '+' : '') + qtN(c0.median, 2) + ' م'));
+      out.appendChild(cd);
+    });
+  };
+  const poll = async (id, start) => {
+    for (let i = 0; i < 600; i++) {
+      const { data: j } = await sb.from('qt_jobs').select('status,error,summary').eq('id', id).maybeSingle();
+      if (!j) { out.textContent = 'تعذّر قراءة النتيجة'; return; }
+      if (j.status === 'done') { render(j.summary && j.summary.dem, start); bt.disabled = false; bt.textContent = '🛰 إعادة المراجعة'; return; }
+      if (j.status === 'error') { out.textContent = '⚠️ ' + (j.error || 'فشلت المراجعة'); bt.disabled = false; return; }
+      out.innerHTML = '<span class="spin"></span> السيرفر بيقارن اللوحة بداتا القمر الصناعي (حوالي دقيقة)…'; await new Promise((r) => setTimeout(r, 4000));
+    }
+  };
+  const getStart = async () => {
+    let st = QT.cur && QT.cur.start_date;
+    const v = await qtForm('تاريخ بداية المشروع', 'المراجعة بتاخد آخر مرة القمر الصناعي عدى فوق المشروع قبل التاريخ ده (الأرض قبل الشغل)', [{ k: 'd', label: 'تاريخ البداية (سنة-شهر-يوم)', value: st || '', ph: '2023-06-01' }], 'تمام');
+    if (!v) return null; const m = /^(\d{4})[-/](\d{1,2})(?:[-/](\d{1,2}))?$/.exec(String(v.d).trim()); if (!m) { alert('اكتب التاريخ كده: 2023-06-01'); return null; }
+    st = m[1] + '-' + m[2].padStart(2, '0') + '-' + (m[3] || '01').padStart(2, '0');
+    await sb.from('qt_projects').update({ start_date: st }).eq('id', QT.cur.id); QT.cur.start_date = st; return st;
+  };
+  bt.onclick = async () => {
+    const st = await getStart(); if (!st) return;
+    if (jid && bt.textContent.indexOf('إعادة') < 0) { bt.disabled = true; return poll(jid, st); }
+    bt.disabled = true; out.textContent = 'بيبعت للسيرفر…';
+    const { data: job, error } = await sb.from('qt_jobs').insert({ path: x.file_path, kind: 'dem' }).select('id').single();
+    if (error || !job) { out.textContent = 'تعذّر بدء المراجعة'; bt.disabled = false; return; }
+    const ns = (x.sel || []).filter((k) => !/^D\|/.test(k)).concat(['D|' + job.id]);
+    await sb.from('qt_items').update({ sel: ns }).eq('id', x.id); x.sel = ns;
+    poll(job.id, st);
+  };
+  if (jid) { bt.disabled = true; poll(jid, QT.cur && QT.cur.start_date); }
+  return box;
+}
+function qtDetailCard(x, d, no) {
+  qtCF(d);
+  const c = pjEl('div', 'qcard'); c.id = 'qti-' + x.id; if (no) c.dataset.no = no;
+  if (x.mode === 'manual') {
+    const h = pjEl('div', 'qdh'); h.append(pjEl('h3', '', (no ? 'جزء ' + no + ': ' : '') + '✎ ' + x.item), pjEl('span', 'qq', qtN(x.qty) + ' ' + x.unit));
+    const eb = pjEl('button', 'qbtn sm', '✎ تعديل الكمية'); eb.type = 'button'; eb.onclick = () => qtManual(x); h.appendChild(eb);
+    const db = pjEl('button', 'qbtn sm danger', 'حذف'); db.type = 'button'; db.onclick = async () => { if (!confirm('حذف الكمية اليدوي دي؟')) return; await sb.from('qt_items').delete().eq('id', x.id); QT.items = QT.items.filter((y) => y.id !== x.id); await qtRecalc(); QT.tab = 'det'; qtProject(); }; h.appendChild(db);
+    c.append(h, pjEl('div', 'qsub', 'كمية مكتوبة يدوي — ' + new Date(x.created_at).toLocaleString('ar-EG')));
+    const f = pjEl('div', 'qformula'); f.textContent = 'الكمية = ' + qtN(x.qty) + ' ' + x.unit + (x.note ? '  (' + x.note + ')' : ''); c.appendChild(f);
+    return c;
+  }
+  if (x.mode === 'formula') {
+    const h = pjEl('div', 'qdh'); h.append(pjEl('h3', '', 'ƒ ' + x.item), pjEl('span', 'qq', qtN(x.qty) + ' ' + x.unit));
+    const eb = pjEl('button', 'qbtn sm', '✎ تعديل وإضافة للحسبة'); eb.type = 'button'; eb.onclick = () => qtFxDlg(x); h.appendChild(eb);
+    c.append(h, pjEl('div', 'qsub', 'بند محسوب من بنود تانية في المشروع — بيتحدث لوحده لو أي بند منهم اتغير'));
+    const ul = pjEl('ul', 'qfx');
+    qtFxTerms(x).forEach((t) => { const y = qtFxGroup(t); const li = pjEl('li'); li.textContent = y ? y.item + ': ' + qtN(y.qty) + ' ' + y.unit + ' × ' + qtN(t.k, 4) + ' = ' + qtN(y.qty * t.k) + ' ' + y.unit : '⚠️ بند «' + (t.name || '؟') + '» اتمسح — مش داخل في الحسبة'; ul.appendChild(li); });
+    const f = pjEl('div', 'qformula'); f.textContent = qtFxText(x);
+    c.append(ul, f); return c;
+  }
+  const h = pjEl('div', 'qdh'); h.append(pjEl('h3', '', no ? 'لوحة ' + no + ': ' + (x.file_name || '').replace(/^\d+-/, '') : x.item), pjEl('span', 'qq', qtN(x.qty) + ' ' + x.unit));
+  if (no) { const db = pjEl('button', 'qbtn sm danger', 'حذف اللوحة'); db.type = 'button'; db.onclick = async () => { if (!confirm('حذف اللوحة دي من بند «' + x.item + '»؟')) return; if (x.file_path) await qtRm([x.file_path]); await sb.from('qt_items').delete().eq('id', x.id); QT.items = QT.items.filter((y) => y.id !== x.id); await qtRecalc(); QT.tab = 'det'; qtProject(); }; h.appendChild(db); }
+  if (d && d.groups) { const eb = pjEl('button', 'qbtn sm', '✎ تعديل وإضافة للحسبة'); eb.type = 'button'; eb.onclick = () => { const box = pjEl('div'); c.replaceWith(box); qtPick(box, x.item, x.file_name, x.file_path, { groups: d.groups, bbox: d.bbox, warnings: d.warnings, inv: d.inv }, x); }; h.appendChild(eb); }
+  c.appendChild(h);
+  c.appendChild(pjEl('div', 'qsub', (x.file_name || '') + ' — ' + new Date(x.created_at).toLocaleString('ar-EG')));
+  if (!d) { c.appendChild(pjEl('div', 'qempty', 'مفيش تفاصيل.')); return c; }
+  const wrap = pjEl('div', 'qdet');
+  const selS = new Set(x.sel || []), mine = (d.groups || []).filter((g) => selS.has(qtKey(g)));
+  wrap.appendChild(qtSvg(d.groups || [], selS, d.bbox, d.inv || null, x.mode)); // اللوحة كلها زي الأصل، والمحسوب متعلّم
+  const side = pjEl('div');
+  (d.groups || []).filter((g) => (x.sel || []).includes(qtKey(g))).forEach((g) => side.appendChild(qtGroupDetail(g, x.mode, x.thickness)));
+  const fp = qtFillParts(x);
+  if (fp) {
+    const b = pjEl('div', 'qg'), hd = pjEl('div', 'qgh'), sw = pjEl('i'); sw.style.background = '#8d6e63';
+    hd.append(sw, pjEl('b', '', 'ردم الإحلال'), pjEl('span', '', 'من بنود الحفر في المشروع'));
+    const ul = pjEl('ul');
+    if (fp.digs.length) fp.digs.forEach((y) => { const li = pjEl('li'); li.textContent = y.item + ': ' + qtN(y.qty) + ' م² × ' + qtN(fp.k, 3) + ' م = ' + qtN(y.qty * fp.k) + ' م³'; ul.appendChild(li); });
+    else { const li = pjEl('li', 'muted'); li.textContent = 'لسه مفيش لوحة حفر في المشروع — أول ما ترفعها، ردم الإحلال هيتضاف هنا لوحده.'; ul.appendChild(li); }
+    const kb = pjEl('button', 'qbtn sm', fp.k ? 'سُمك الإحلال ' + qtN(fp.k, 3) + ' م ✎' : 'الإحلال مقفول — تفعيل'); kb.type = 'button';
+    kb.onclick = async () => {
+      const v = prompt('سُمك ردم الإحلال (م) — اكتب 0 لو مش عايز تضيف إحلال للبند ده', String(fp.k || 0.5)); if (v == null) return;
+      const k = parseFloat(v); if (!isFinite(k) || k < 0) return;
+      const sel = (x.sel || []).filter((s) => !/^A\|/.test(s)).concat('A|' + k);
+      await sb.from('qt_items').update({ sel }).eq('id', x.id); x.sel = sel; await qtRecalc(); QT.tab = 'det'; qtProject();
+    };
+    b.append(hd, ul, kb); side.appendChild(b);
+  }
+  const f = pjEl('div', 'qformula');
+  f.textContent = qtFormula(x, d);
+  side.appendChild(f);
+  if (d.rock && d.rock.rows) { const tb = pjEl('div', 'qcard'); tb.appendChild(pjEl('b', '', 'قطاعات الصخر (تقرير الجسات' + (d.rock.file ? ' — ' + d.rock.file : '') + ')')); const ul = pjEl('ul'); d.rock.rows.forEach((r) => ul.appendChild(pjEl('li', '', r.from + ' → ' + r.to + ': ' + qtN(qtRockLen(r)) + ' م × ' + r.w + ' × ' + r.d + ' = ' + qtN(qtRockVol(r)) + ' م³'))); tb.appendChild(ul); side.appendChild(tb); }
+  (d.warnings || []).filter(qtWarnOk).forEach((w) => side.appendChild(pjEl('div', 'qwarn', '⚠️ ' + w)));
+  // الكمية بطريقة المقاطع (Sample Lines) زي جدول Civil — والحجم المضبوط بين السطحين للمقارنة
+  if (x.mode === 'cut' || x.mode === 'fill') (d.groups || []).filter((g) => g.aea && (x.sel || []).includes(qtKey(g))).forEach((g) => side.appendChild(pjEl('div', 'qok', '📐 الحساب بطريقة Sample Line زي Civil (' + g.aea + ' Sample Line): ' + qtN(g[x.mode]) + ' م³ — الحجم بين السطحين مباشرة ' + qtN(x.mode === 'fill' ? g.tinFill : g.tinCut))));
+  if ((x.mode === 'cut' || x.mode === 'fill') && x.file_path) side.appendChild(qtSatBox(x, d));
+  if ((x.mode === 'area' || x.mode === 'volume') && x.qty > 0) { const rr = qtRoadArea(x.item, { mode: x.mode, th: +x.thickness || null }); if (rr) { const ar = x.mode === 'volume' && +x.thickness ? x.qty / +x.thickness : +x.qty, df = (ar - rr.v) / rr.v * 100; side.appendChild(pjEl('div', Math.abs(df) <= 3 ? 'qok' : 'qwarn', (Math.abs(df) <= 3 ? '✅' : '⚠️') + ' مراجعة على الطول والعرض: المتوقع ' + qtN(rr.v) + ' م² — اللوحة ' + qtN(ar) + ' م² (فرق ' + (df >= 0 ? '+' : '') + qtN(df, 1) + '%)')); } }
+  // مراجعة على جدول Civil لو موجود في اللوحة: لو رقمنا مختلف عن أقرب رقم في الجدول بنقول صراحةً
+  if ((x.mode === 'cut' || x.mode === 'fill') && qtOrigQ(x) == null) {
+    const em = x.mode, tv = [...new Set((d.groups || []).filter((g) => g.src === 'table' && +g[em] > 0).map((g) => +(+g[em]).toFixed(2)))];
+    const own = x.mode === 'fill' ? qtBase(x) : +x.qty;
+    if (tv.length && own > 0) {
+      const near = tv.reduce((b, v) => (Math.abs(v - own) < Math.abs(b - own) ? v : b), tv[0]), df = Math.abs(near - own) / near;
+      if (df <= 0.005) side.appendChild(pjEl('div', 'qok', '✓ مطابق لجدول Civil في اللوحة (' + qtN(near) + ')'));
+      else side.appendChild(pjEl('div', 'qwarn', '⚠️ مختلف عن جدول Civil: حسابنا ' + qtN(own) + ' — الجدول ' + qtN(near) + ' (فرق ' + (df * 100).toFixed(1) + '%) — راجع الأسطح المختارة'));
+    }
+  }
+  wrap.appendChild(side); c.appendChild(wrap);
+  return c;
+}
+// «محتويات اللوحة كاملة»: كل الطبقات والعناصر والنصوص وعناصر Civil 3D
+const QT_TN = { LINE: 'خط', LWPOLYLINE: 'بولي لاين', POLYLINE: 'بولي لاين 2D/3D', ARC: 'قوس', CIRCLE: 'دائرة', ELLIPSE: 'قطع ناقص', SPLINE: 'Spline', HATCH: 'هاتش', INSERT: 'بلوك', TEXT: 'نص', MTEXT: 'نص متعدد', DIMENSION: 'أبعاد', MULTILEADER: 'Leader', LEADER: 'Leader', ACAD_TABLE: 'جدول', POINT: 'نقطة', SOLID: 'Solid', '3DFACE': '3D Face', ACAD_PROXY_ENTITY: 'عنصر Civil 3D', IMAGE: 'صورة', WIPEOUT: 'Wipeout', MLINE: 'Mline' };
+const QT_CIV = { AECC_TIN_SURFACE: 'سطح (Surface)', AECC_TIN_VOLUME_SURFACE: 'سطح فرق (Volume)', AECC_ALIGNMENT: 'محور (Alignment)', AECC_PROFILE: 'بروفيل', AECC_PROFILE_VIEW: 'شاشة بروفيل', AECC_CORRIDOR: 'كوريدور', AECC_SAMPLE_LINE: 'خط قطاع', AECC_SAMPLE_LINE_GROUP: 'مجموعة قطاعات', AECC_SECTION: 'قطاع', AECC_SECTION_VIEW: 'شاشة قطاع', AECC_COGO_POINT: 'نقطة COGO', AECC_FEATURE_LINE: 'Feature Line', AECC_PARCEL: 'قطعة أرض', AECC_PIPE: 'ماسورة', AECC_STRUCTURE: 'غرفة/منهول', AECC_ASSEMBLY: 'Assembly', AECC_SUBASSEMBLY: 'Subassembly', AECC_GRADING: 'Grading', AECC_POINT_GROUP: 'مجموعة نقط', AECC_SURVEY_FIGURE: 'Survey Figure', AECC_MASS_HAUL_VIEW: 'Mass Haul' };
+function qtInventory(inv, groups) {
+  const D = pjEl('details', 'qinv'); const S = pjEl('summary'); S.textContent = '📋 محتويات اللوحة كاملة'; D.appendChild(S);
+  const T = inv.types || {}, tot = Object.values(T).reduce((a, b) => a + b, 0);
+  const chips = pjEl('div', 'qchips');
+  const chip = (t) => chips.appendChild(pjEl('span', '', t));
+  chip(qtN(tot) + ' عنصر'); chip(qtN((inv.layers || []).length) + ' طبقة فيها رسم' + (inv.layerCount ? ' من ' + inv.layerCount : ''));
+  if (inv.blocks) chip(qtN(inv.blocks.used) + ' بلوك مستخدم' + (inv.blocks.defined ? ' (اتقرا اللي جوّاهم)' : ''));
+  if ((inv.texts || []).length) chip(qtN(inv.texts.length) + ' نص');
+  if ((inv.hiddenLayers || []).length) chip(inv.hiddenLayers.length + ' طبقة مقفولة/مجمّدة');
+  D.appendChild(chips);
+  const sec = (t) => D.appendChild(pjEl('div', 'qinvh', t));
+  // أنواع العناصر
+  sec('أنواع العناصر');
+  const ty = pjEl('div', 'qchips sm'); Object.entries(T).sort((a, b) => b[1] - a[1]).forEach(([k, n]) => ty.appendChild(pjEl('span', '', (QT_TN[k] || k) + ': ' + qtN(n)))); D.appendChild(ty);
+  // عناصر Civil 3D
+  const cv = Object.entries(inv.civil || {});
+  if (cv.length) { sec('عناصر Civil 3D'); const c = pjEl('div', 'qchips sm'); cv.sort((a, b) => b[1] - a[1]).forEach(([k, n]) => c.appendChild(pjEl('span', '', (QT_CIV[k] || k.replace(/^AECC_/, '').replace(/_/g, ' ')) + ': ' + qtN(n)))); D.appendChild(c); }
+  // الطبقات
+  sec('الطبقات');
+  const tb = pjEl('table', 'qinvt'), th = pjEl('tr'); ['الطبقة', 'هاتش', 'مساحة م²', 'خطوط', 'طول م.ط', 'بلوكات', 'نصوص', 'تاني'].forEach((h) => th.appendChild(pjEl('th', '', h))); tb.appendChild(th);
+  (inv.layers || []).forEach((l) => {
+    const r = pjEl('tr', l.hid ? 'hid' : ''); const c0 = pjEl('td'); const sw = pjEl('i'); sw.style.background = l.hex; c0.append(sw, pjEl('span', '', l.name + (l.hid ? ' (مقفولة)' : '')));
+    r.appendChild(c0); [l.hatch, l.harea, l.line, l.len, l.block, l.text, l.other].forEach((v) => r.appendChild(pjEl('td', '', v ? qtN(v) : '—'))); tb.appendChild(r);
+  });
+  const tw = pjEl('div', 'qinvw'); tw.appendChild(tb); D.appendChild(tw);
+  // النصوص
+  if ((inv.texts || []).length) {
+    sec('النصوص المكتوبة في اللوحة');
+    const q = pjEl('input'); q.type = 'search'; q.placeholder = 'دوّر في النصوص…'; q.className = 'qinvq';
+    const ul = pjEl('ul', 'qinvtx');
+    const show = () => { ul.textContent = ''; const f = q.value.trim(); inv.texts.filter((t) => !f || t.t.includes(f) || t.l.includes(f)).slice(0, 300).forEach((t) => { const li = pjEl('li'); li.append(pjEl('b', '', t.t), pjEl('small', '', (t.table ? 'جدول · ' : '') + t.l + (t.blk ? ' · بلوك ' + t.blk : '') + (t.tag ? ' · ' + t.tag : ''))); ul.appendChild(li); }); };
+    q.oninput = show; show(); D.append(q, ul);
+  }
+  if ((inv.dims || []).length) { sec('الأبعاد (Dimensions)'); const c = pjEl('div', 'qchips sm'); inv.dims.slice(0, 200).forEach((m) => c.appendChild(pjEl('span', '', (m.t || qtN(m.v, 2)) + ' · ' + m.l))); D.appendChild(c); }
+  return D;
+}
+function qtGroupDetail(g, mode, th) {
+  const b = pjEl('div', 'qg');
+  const hd = pjEl('div', 'qgh'); const sw = pjEl('i'); sw.style.background = g.hex; hd.append(sw, pjEl('b', '', qtKind(g)), pjEl('span', '', 'طبقة «' + g.layer + '»' + qtTag(g)));
+  b.appendChild(hd);
+  const ul = pjEl('ul');
+  const li = (t, c) => { const e = pjEl('li', c || ''); e.textContent = t; ul.appendChild(e); };
+  if (g.kind === 'surface') {   // الطريقة والكمية بس
+    const how = g.src === 'table' ? 'من جدول Cut/Fill Summary في اللوحة' + (g.total ? ' (سطر Totals)' : '') : g.src === 's2s' ? (g.baseName && g.compName ? 'قارنت سطح «' + g.compName + '» بسطح «' + g.baseName + '» (Surface to Surface) — الحفر = الحتت اللي «' + g.baseName + '» فيها أعلى من «' + g.compName + '»، والردم العكس' : 'Surface to Surface (' + g.layer + ')') : 'من سطح الفرق (Volume Surface)' + (g.name ? ' «' + g.name + '»' : '') + ' في اللوحة';
+    if (g.rep) {
+      const r = g.rep;
+      li('قارنت سطح «' + r.dsgn + '» بسطح «' + r.base + '»: حفر ' + qtN(r.cutD) + ' م³، ردم ' + qtN(r.fillD) + ' م³');
+      li('الإحلال = الحفر لحد قاع الإحلال «' + r.repl + '» ' + qtN(r.cutR) + ' − الحفر لحد «' + r.dsgn + '» ' + qtN(r.cutD) + ' = ' + qtN(r.rep) + ' م³', 'minus');
+      if (mode === 'fill') li('الكمية: ردم ' + qtN(r.fillD) + ' + إحلال ' + qtN(r.rep) + ' = ' + qtN(g.fill) + ' م³', 'net');
+      else if (mode === 'cut') li('الكمية: حفر ' + qtN(r.cutD) + ' + إحلال ' + qtN(r.rep) + ' = ' + qtN(g.cut) + ' م³', 'net');
+      else { li('حفر ' + qtN(r.cutD) + ' + إحلال ' + qtN(r.rep) + ' = ' + qtN(g.cut) + ' م³'); li('ردم ' + qtN(r.fillD) + ' + إحلال ' + qtN(r.rep) + ' = ' + qtN(g.fill) + ' م³'); }
+      b.appendChild(ul); return b;
+    }
+    li('الطريقة: ' + how);
+    if (mode === 'cut' || mode === 'fill') li('الكمية: ' + (mode === 'cut' ? 'حفر' : 'ردم') + ' = ' + qtN(g[mode]) + ' م³', 'net');
+    else { li('حفر = ' + qtN(g.cut) + ' م³'); li('ردم = ' + qtN(g.fill) + ' م³'); }
+    b.appendChild(ul); return b;
+  }
+  if (g.kind === 'hatch') {
+    if (g.overlap) li('فيه هاتشات فوق بعض: الجزء المتداخل (' + qtN(g.overlap) + ' م²) اتحسب مرة واحدة بس', 'minus');
+    g.items.forEach((it, i) => {
+      const pos = it.parts.filter((p) => !p.hole), neg = it.parts.filter((p) => p.hole);
+      if (g.items.length > 1) li('هاتش ' + (i + 1) + ' = ' + qtN(it.net) + ' م²', 'hd');
+      pos.forEach((p, j) => li((pos.length > 1 ? 'حدود خارجية ' + (j + 1) : 'الحدود الخارجية للهاتش') + ' = ' + qtN(p.a) + ' م²', 'plus'));
+      neg.forEach((p, j) => li('جزيرة ' + (j + 1) + ' جوا الهاتش (مش متهشرة) = ' + qtN(p.a) + ' م² — بتتطرح', 'minus'));
+      if (neg.length || pos.length > 1) li('الصافي = ' + pos.map((p) => qtN(p.a)).join(' + ') + (neg.length ? ' − ' + neg.map((p) => qtN(p.a)).join(' − ') : '') + ' = ' + qtN(it.net) + ' م²', 'net');
+    });
+    li('إزاي اتحسبت: كل هاتش ليه حدود (Boundary). المساحة بتتحسب من إحداثيات نقط الحدود نفسها، والأقواس بتتحسب بالظبط مش تقريب. الحدود الخارجية هي محيط الهاتش كله، والجزر هي الأماكن المقفولة اللي جوه الهاتش ومش متهشرة (زي الجزر الوسطى أو البلوكات اللي اتعمل حواليها الهاتش)، فبتتطرح. تقدر تراجعها في AutoCAD: اختار الهاتش واكتب LIST أو افتح Properties، هتلاقي Area = الصافي ده.', 'muted');
+  } else if (g.kind === 'line') {
+    const li = pjEl('li'); li.textContent = g.n + ' خط، الطول ' + qtN(g.length) + ' م.ط' + (g.paint < g.length - 0.01 ? '، المدهون ' + qtN(g.paint) + ' م.ط (نسبة ' + qtN(g.paint / g.length * 100, 0) + '٪)' : '') + (g.area ? '، مساحة المقفول ' + qtN(g.area) + ' م²' : '');
+    ul.appendChild(li);
+    if (g.inner) { const li2 = pjEl('li', 'minus'); li2.textContent = 'فيه ' + g.inner + ' خط مقفول جوه خط تاني وماشي جنبه (زي حد الأسفلت جوه حد الطريق) — اتحسب الخط الخارجي بس، والداخلي مااتحسبش ولا اتطرح'; ul.appendChild(li2); }
+    if (g.holes) { const lh = pjEl('li', 'minus'); lh.textContent = 'فيه ' + g.holes + ' خط مقفول جوه خطوط تانية (حدود داخلية) — مساحتهم بتتطرح زي فتحات الهاتش: ' + qtN(g.areaRaw) + ' قبل الطرح ← ' + qtN(g.area) + ' م² صافي'; ul.appendChild(lh); }
+    const top = g.items.slice().sort((a, b) => b.len - a.len).slice(0, 12);
+    const li2 = pjEl('li', 'muted'); li2.textContent = 'الأطوال: ' + top.map((t) => qtN(t.len)).join(' + ') + (g.items.length > 12 ? ' + …' : ''); ul.appendChild(li2);
+  } else {
+    const li = pjEl('li'); li.textContent = g.n + ' بلوك'; ul.appendChild(li);
+  }
+  b.appendChild(ul); return b;
+}
+function qtFormula(x, d) {
+  if (d && d.rock) { const k = d.rock; return k.part === 'rock' ? 'الكمية = مجموع قطاعات الصخر من تقرير الجسات (' + k.rows.length + ' قطاع، الطول × العرض × العمق) = ' + qtN(x.qty) + ' م³' : 'الكمية = إجمالي الحفر شامل الإحلال ' + qtN(k.cut) + ' − الصخر من تقرير الجسات ' + qtN(k.total) + ' = ' + qtN(x.qty) + ' م³'; }
+  const gs = (d.groups || []).filter((g) => (x.sel || []).includes(qtKey(g)));
+  const fp = qtFillParts(x);
+  if (fp) return 'الكمية = ردم السطح ' + qtN(fp.base) + (fp.digs.length ? ' + ردم الإحلال ' + (fp.digs.length > 1 ? '(' + fp.digs.map((y) => qtN(y.qty)).join(' + ') + ')' : qtN(fp.digs[0].qty)) + ' م² × ' + qtN(fp.k, 3) + ' م' : '') + ' = ' + qtN(x.qty) + ' م³';
+  const rg = (x.mode === 'fill' || x.mode === 'cut') && gs.length === 1 && gs[0].rep;
+  if (rg) return 'الكمية = ' + (x.mode === 'fill' ? 'ردم ' + qtN(rg.fillD) : 'حفر ' + qtN(rg.cutD)) + ' + إحلال ' + qtN(rg.rep) + ' = ' + qtN(x.qty) + ' م³';
+  if (x.mode === 'fill' || x.mode === 'cut') return 'الكمية = ' + (x.mode === 'fill' ? 'حجم الردم' : 'حجم الحفر') + ' (Surface to Surface)' + (gs.length > 1 ? ' (' + gs.map((g) => qtN(g[x.mode])).join(' + ') + ')' : '') + ' = ' + qtN(x.qty) + ' م³';
+  const base = gs.map((g) => qtN(x.mode === 'count' ? g.n : x.mode === 'length' ? g.length : x.mode === 'paint' ? g.paint : g.area));
+  if (x.mode === 'section') { const h = gs.filter((g) => g.kind === 'hatch'), l = gs.filter((g) => g.kind === 'line'); return 'الكمية = مساحة القطاع ' + qtN(h.reduce((s, g) => s + g.area, 0), 4) + ' م² × الطول ' + qtN(l.reduce((s, g) => s + g.length, 0)) + ' م = ' + qtN(x.qty) + ' م³'; }
+  if (x.mode === 'count' && gs.length) { return 'الكمية = عدد ' + qtN(x.qty, 0) + ' (من طبقة «' + gs.map((g) => g.layer).join('، ') + '»)'; }
+  const what = x.mode === 'length' ? 'أطوال الخطوط' : x.mode === 'paint' ? 'الأطوال المدهونة' : 'مساحة الهاتش الصافية';
+  let s = 'الكمية = ' + (base.length > 1 ? base.join(' + ') : what + ' ' + (base[0] || '0'));
+  if (x.mode === 'volume') s += ' م² × ' + qtN(x.thickness, 3) + ' م';
+  return s + ' = ' + qtN(x.qty) + ' ' + x.unit;
+}
+// ألوان AutoCAD (ACI) على خلفية غامقة
+const QT_ACI = { 1: '#ff3b30', 2: '#ffd60a', 3: '#34c759', 4: '#32d4f5', 5: '#3b82f6', 6: '#ff4fd8', 7: '#e8eef6', 8: '#8a94a3', 9: '#c3cad4', 250: '#4b5563', 251: '#6b7280', 252: '#9ca3af', 253: '#b8bec8', 254: '#d4d8de', 255: '#eef1f5' };
+const qtCad = (c) => QT_ACI[c] || (c >= 10 && c < 250 ? `hsl(${Math.round(((c - 10) / 240) * 360)},80%,${[62, 72, 52, 66, 46][Math.floor((c % 10) / 2)] || 60}%)` : '#e8eef6');
+const QT_CIVN = { Alignment: 'محور', Corridor: 'كوريدور', SurfaceTin: 'سطح', CogoPoint: 'نقطة', Assembly: 'Assembly', Subassembly: 'Subassembly', GraphProfile: 'شاشة بروفيل', VAlignment: 'بروفيل', SampleLine: 'خط قطاع', SectionView: 'شاشة قطاع', FeatureLine: 'Feature line', Parcel: 'قطعة', Pipe: 'ماسورة', Structure: 'غرفة' };
+// رسم اللوحة: كل العناصر بألوان طبقاتها زي الأوتوكاد، والمحسوب بالذهبي، مع تكبير وتحريك
+function qtSvg(groups, sel, bbox, inv, mode) {
+  const NS = 'http://www.w3.org/2000/svg', E = (t, at) => { const e = document.createElementNS(NS, t); for (const k in at) e.setAttribute(k, at[k]); return e; };
+  const Hb = bbox ? bbox[3] : 1;
+  // حدود: المحسوب، واللوحة كلها (من غير العناصر الشاردة)
+  const ext = (pts) => { if (!pts.length) return null; return [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))]; };
+  const ptsOf = (g, every) => { const o = []; if (g.ext) { o.push([g.ext[0], g.ext[1]], [g.ext[2], g.ext[3]]); return o; } (g.geom || []).forEach((e) => { if (e.t === 'h') e.polys.forEach((q) => q.forEach((v, i) => { if (i % every === 0) o.push(v); })); else if (e.t === 'l') e.pts.forEach((v, i) => { if (i % every === 0 || i === e.pts.length - 1) o.push(v); }); else if (e.at) o.push(e.at); }); return o; };
+  const selPts = []; groups.filter((g) => sel.has(qtKey(g))).forEach((g) => selPts.push(...ptsOf(g, 1)));
+  const allPts = []; groups.forEach((g) => allPts.push(...ptsOf(g, 4)));
+  const robust = (P) => { if (P.length < 8) return ext(P); const xs = P.map((p) => p[0]).sort((a, b) => a - b), ys = P.map((p) => p[1]).sort((a, b) => a - b), q = (A, f) => A[Math.min(A.length - 1, Math.max(0, Math.round(f * (A.length - 1))))]; const r = [q(xs, .01), q(ys, .01), q(xs, .99), q(ys, .99)]; const m = Math.max(r[2] - r[0], r[3] - r[1]) * .08; return [r[0] - m, r[1] - m, r[2] + m, r[3] + m]; };
+  const fullB = robust(allPts) || [0, 0, bbox ? bbox[2] : 1, Hb];
+  let selB = ext(selPts); if (selB) { const m = Math.max(selB[2] - selB[0], selB[3] - selB[1]) * .05 || 5; selB = [selB[0] - m, selB[1] - m, selB[2] + m, selB[3] + m]; }
+  const inB = (p, B) => p[0] >= B[0] && p[0] <= B[2] && p[1] >= B[1] && p[1] <= B[3];
+  const big = [Math.min(fullB[0], selB ? selB[0] : Infinity), Math.min(fullB[1], selB ? selB[1] : Infinity), Math.max(fullB[2], selB ? selB[2] : -Infinity), Math.max(fullB[3], selB ? selB[3] : -Infinity)];
+  const bw = big[2] - big[0], bh = big[3] - big[1], BIG = [big[0] - bw * 2, big[1] - bh * 2, big[2] + bw * 2, big[3] + bh * 2];
+  const svg = E('svg', { class: 'qsvg', preserveAspectRatio: 'xMidYMid meet' });
+  const g0 = E('g', { transform: `translate(0 ${Hb}) scale(1 -1)` }); svg.appendChild(g0);
+  const layerCol = {}; ((inv && inv.layers) || []).forEach((l) => { layerCol[l.name] = l.color; });
+  const order = groups.slice().sort((a, b) => (sel.has(qtKey(a)) ? 1 : 0) - (sel.has(qtKey(b)) ? 1 : 0));
+  const anyOn = groups.some((g) => sel.has(qtKey(g)));
+  order.forEach((g) => {
+    const on = sel.has(qtKey(g)), col = on ? '#f5b301' : qtCad(g.color), op = g.hid ? .3 : 1;
+    (g.geom || []).forEach((e) => {
+      if (e.t === 'g') {
