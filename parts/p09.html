@@ -1,0 +1,590 @@
+        if (!on && anyOn) return; // السطوح اللي مش محسوبة مابتترسمش (عشان اللوحة تبان زي الأصل)
+        // السطح كصورة ناعمة (ألوان متدرجة حسب العمق): أزرق = حفر، أصفر/برتقالي = ردم
+        const zs = e.z.filter((v) => v != null), mx = Math.max(1, ...zs.map(Math.abs));
+        const cv = document.createElement('canvas'); cv.width = e.nx; cv.height = e.ny; const cx = cv.getContext('2d'), im = cx.createImageData(e.nx, e.ny);
+        const lerp = (A, B, t) => A.map((v, i) => Math.round(v + (B[i] - v) * t));
+        const CUT = [[207, 230, 255], [31, 95, 209]], FIL = [[255, 243, 196], [224, 123, 0]];
+        e.z.forEach((v, k) => { if (v == null || (on && mode === 'cut' && v >= 0) || (on && mode === 'fill' && v <= 0)) return; const t = Math.min(1, Math.sqrt(Math.abs(v) / mx)); const c = lerp(...(v >= 0 ? FIL : CUT), t); const i = k * 4; im.data[i] = c[0]; im.data[i + 1] = c[1]; im.data[i + 2] = c[2]; im.data[i + 3] = 235; });
+        cx.putImageData(im, 0, 0);
+        // تنعيم الحواف: تكبير ناعم ×6 وبعدين قص الشفافية (الحافة تبقى منحنية بدل السلمة)
+        const K = Math.max(1, Math.min(8, Math.floor(1800 / Math.max(e.nx, e.ny)))), cv2 = document.createElement('canvas'); cv2.width = e.nx * K; cv2.height = e.ny * K;
+        const c2 = cv2.getContext('2d'); c2.imageSmoothingEnabled = true; c2.imageSmoothingQuality = 'high'; c2.drawImage(cv, 0, 0, cv2.width, cv2.height);
+        if (K > 1) { const id = c2.getImageData(0, 0, cv2.width, cv2.height), D = id.data; for (let i = 3; i < D.length; i += 4) { if (D[i] < 110) D[i] = 0; else { const f = 235 / D[i]; D[i - 3] = Math.min(255, D[i - 3] * f); D[i - 2] = Math.min(255, D[i - 2] * f); D[i - 1] = Math.min(255, D[i - 1] * f); D[i] = 235; } } c2.putImageData(id, 0, 0); }
+        g0.appendChild(E('image', { href: cv2.toDataURL(), x: e.x0, y: e.y0, width: e.nx * e.cs, height: e.ny * e.cs, preserveAspectRatio: 'none', opacity: on ? .85 : .35, style: 'image-rendering:auto' }));
+      } else if (e.t === 'h') {
+        g0.appendChild(E('path', { d: e.polys.map((q) => 'M' + q.map((v) => v[0] + ' ' + v[1]).join('L') + 'Z').join(''), 'fill-rule': 'evenodd', fill: col, 'fill-opacity': on ? .55 : .16 * op, stroke: col, 'stroke-opacity': on ? 1 : .7 * op, 'stroke-width': on ? 1.6 : .7, 'vector-effect': 'non-scaling-stroke', class: on ? 'on' : '' }));
+      } else if (e.t === 'l') {
+        g0.appendChild(E(e.closed ? 'polygon' : 'polyline', { points: e.pts.map((v) => v[0] + ',' + v[1]).join(' '), fill: 'none', stroke: col, 'stroke-opacity': on ? 1 : .85 * op, 'stroke-width': on ? 2.6 : .8, 'vector-effect': 'non-scaling-stroke', class: on ? 'on' : '' }));
+      } else if (e.at && !g.blk) {
+        g0.appendChild(E('circle', { cx: e.at[0], cy: e.at[1], r: Math.max(bw, bh) * (on ? .005 : .0025), fill: col, 'fill-opacity': op }));
+      }
+    });
+  });
+  // عناصر Civil 3D (مكانها والمستطيل اللي حواليها)
+  const civ = ((inv && inv.civ) || []).filter((c) => { const w = c.box[2] - c.box[0], h = c.box[3] - c.box[1]; return w * h > 1 && inB([c.box[0], c.box[1]], BIG) && inB([c.box[2], c.box[3]], BIG); });
+  const fsz = Math.max(bw, bh) / 110;
+  if (false) civ.forEach((c) => { // عناصر Civil (محاور/كوريدور) مابتترسمش كمستطيلات — مش موجودة كده في اللوحة الأصلية
+    const w = c.box[2] - c.box[0], h = c.box[3] - c.box[1];
+    if (c.cls === 'CogoPoint') { g0.appendChild(E('circle', { cx: (c.box[0] + c.box[2]) / 2, cy: (c.box[1] + c.box[3]) / 2, r: fsz * .25, fill: '#7dd3fc', 'fill-opacity': .8 })); return; }
+    g0.appendChild(E('rect', { x: c.box[0], y: c.box[1], width: w, height: h, fill: 'none', stroke: '#7dd3fc', 'stroke-opacity': .55, 'stroke-dasharray': '6 5', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' }));
+    const t = E('text', { transform: `translate(${c.box[0] + w / 2} ${c.box[3] + fsz * .4}) scale(1 -1)`, 'font-size': fsz, fill: '#7dd3fc', 'text-anchor': 'middle', 'fill-opacity': .9 }); t.textContent = (QT_CIVN[c.cls] || c.cls) + ' · Civil 3D'; g0.appendChild(t);
+  });
+  // النصوص المكتوبة في اللوحة
+  const tg = E('g', { class: 'qtx' }); g0.appendChild(tg);
+  ((inv && inv.texts) || []).filter((t) => inB(t.at, BIG)).slice(0, 2500).forEach((t) => {
+    const h = t.h && t.h > 0 ? t.h : fsz * .8, el = E('text', { transform: `translate(${t.at[0]} ${t.at[1]}) scale(1 -1)`, 'font-size': h, fill: qtCad(layerCol[t.l] || 7), 'fill-opacity': .95 });
+    el.textContent = t.t.length > 80 ? t.t.slice(0, 80) + '…' : t.t; tg.appendChild(el);
+  });
+  // التكبير والتحريك
+  let vb;
+  const setVB = (B) => { const pad = Math.max(B[2] - B[0], B[3] - B[1]) * .02; vb = [B[0] - pad, Hb - B[3] - pad, B[2] - B[0] + 2 * pad, B[3] - B[1] + 2 * pad]; svg.setAttribute('viewBox', vb.join(' ')); };
+  setVB(selB || fullB);
+  const wrap = pjEl('div', 'qsvgw'); wrap.appendChild(svg);
+  const tb = pjEl('div', 'qsvgt');
+  const btn = (t, ttl, f) => { const b = pjEl('button', '', t); b.type = 'button'; b.title = ttl; b.onclick = (ev) => { ev.stopPropagation(); f(); }; tb.appendChild(b); return b; };
+  const zoom = (k, cx, cy) => { if (cx == null) { cx = vb[0] + vb[2] / 2; cy = vb[1] + vb[3] / 2; } vb = [cx - (cx - vb[0]) * k, cy - (cy - vb[1]) * k, vb[2] * k, vb[3] * k]; svg.setAttribute('viewBox', vb.join(' ')); };
+  if (selB) btn('◎ المحسوب', 'تكبير على الحاجة المحسوبة', () => setVB(selB));
+  btn('⤢ اللوحة كلها', 'عرض اللوحة كلها', () => setVB(fullB));
+  btn('+', 'تكبير', () => zoom(.7)); btn('−', 'تصغير', () => zoom(1 / .7));
+  const tt = btn('Aa', 'إظهار/إخفاء النصوص', () => { tg.style.display = tg.style.display === 'none' ? '' : 'none'; tt.classList.toggle('off'); });
+  wrap.appendChild(tb);
+  const toSvg = (ev) => { const r = svg.getBoundingClientRect(), sc = Math.max(vb[2] / r.width, vb[3] / r.height), ox = (r.width * sc - vb[2]) / 2, oy = (r.height * sc - vb[3]) / 2; return [vb[0] + (ev.clientX - r.left) * sc - ox, vb[1] + (ev.clientY - r.top) * sc - oy, sc]; };
+  svg.addEventListener('wheel', (ev) => { ev.preventDefault(); const [x, y] = toSvg(ev); zoom(ev.deltaY > 0 ? 1.18 : 1 / 1.18, x, y); }, { passive: false });
+  let drag = null;
+  svg.addEventListener('pointerdown', (ev) => { drag = { x: ev.clientX, y: ev.clientY, vb: vb.slice(), sc: toSvg(ev)[2] }; svg.setPointerCapture(ev.pointerId); svg.classList.add('drag'); });
+  svg.addEventListener('pointermove', (ev) => { if (!drag) return; vb = [drag.vb[0] - (ev.clientX - drag.x) * drag.sc, drag.vb[1] - (ev.clientY - drag.y) * drag.sc, drag.vb[2], drag.vb[3]]; svg.setAttribute('viewBox', vb.join(' ')); });
+  const end = () => { drag = null; svg.classList.remove('drag'); }; svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+  svg.addEventListener('dblclick', () => setVB(selB || fullB));
+  return wrap;
+}
+
+/* ---------- إضافة لوحة ---------- */
+// بنود المنظومة (من تحليل الأسعار وأسعار الأمن والسلامة) عشان تظهر في اختيار البند
+let QT_SYS = null;
+async function qtSysItems() {
+  if (QT_SYS) return QT_SYS;
+  try { await loadPA(); } catch (e) { return null; }
+  const skip = /^ملخص$|علاوات|يومية|^توريد|عرض أسعار|الاشراف|بدون علاوة/;
+  const clean = (t) => String(t || '').replace(/\(\s*2\s*\)/g, '').replace(/^\(/, '').replace(/^تحليل (سعر|اسعار|أسعار)\s+/, '').replace(/^تحليل ب/, '').replace(/\s*استقطاع.*$/, '').replace(/\s+/g, ' ').trim();
+  const bySheet = [];
+  PA.sheets.forEach((sh, i) => { if (/سيارات|العمالة/.test(sh.grp) || sh.grp === PJ_SELFG || sh.copyDel) return; const t = clean((typeof PAnames !== 'undefined' && PAnames[i]) || sh.title); if (t && !skip.test(t)) bySheet.push(t); });
+  const safety = (PA.items || []).map((x) => clean(x.t));
+  QT_SYS = [[bySheet, 'تحليل الأسعار'], [safety, 'الأمن والسلامة']];
+  return QT_SYS;
+}
+async function qtAdd(pre, files0) {
+  pre = typeof pre === 'string' ? pre : '';
+  const p = QT.cur; const m = qtMain(p.name + (pre ? ' — لوحة جديدة لبند ' + pre : ' — لوحة جديدة'), qtProject);
+  const tabs = pjEl('div', 'qrtabs'), tL = pjEl('button', 'on', '📐 لوحة'), tR = pjEl('button', '', '📄 تقرير'), tS = pjEl('button', '', '🧪 تقرير إحلال (تربة)'); tL.type = tR.type = tS.type = 'button'; tabs.append(tL, tR, tS); m.appendChild(tabs);
+  const c = pjEl('div', 'qcard');
+  c.appendChild(pjEl('h3', '', 'لوحة جديدة'));
+  const row = pjEl('div', 'qrow');
+  const l1 = pjEl('label', 'qf'); l1.appendChild(pjEl('span', '', 'البند'));
+  const it = pjEl('input'); it.type = 'text'; it.placeholder = 'مثلاً كشط أسفلت'; /* من غير اقتراحات — البند بيتكتب بإيدك */ it.autocomplete = 'off';
+  const dl = pjEl('datalist'); dl.id = 'qtItemsDL';
+  const fillDL = (sys) => { dl.textContent = ''; const seen = new Set(); [[QT.items.map((x) => x.item), 'في المشروع'], [QT_ITEMS, 'بنود الحصر'], ...(sys || [])].forEach(([vs, g]) => vs.forEach((v) => { v = (v || '').trim(); if (!v || seen.has(v)) return; seen.add(v); const o = pjEl('option'); o.value = v; o.label = g; dl.appendChild(o); })); };
+  fillDL(); qtSysItems().then((sys) => sys && fillDL(sys));
+  l1.append(it, dl);
+  const l2 = pjEl('label', 'qf'); l2.appendChild(pjEl('span', '', 'ملف اللوحة (DWG أو DXF)'));
+  const fi = pjEl('input'); fi.type = 'file'; fi.accept = '.dwg,.dxf'; fi.multiple = !pre; l2.appendChild(fi);
+  row.append(l1, l2); c.appendChild(row);
+  // تعليمات اللوحة (اختياري): بالكلام العادي + فلتر بأسماء السطوح واللايرات اللي في اللوحة
+  const insW = pjEl('div', 'qins');
+  insW.appendChild(pjEl('span', 'qinsl', 'تعليمات اللوحة (اختياري) — زي: «قارن EG بـ ALL MOST7AT» · «مسطح A + B + C» · «قارن الفرمة بـ A و B و C» · «متحسبش لاير MARKING» · «خد لاير CURB بس»'));
+  const insR = pjEl('div', 'qinsr');
+  const ins = pjEl('textarea'); ins.rows = 2; ins.placeholder = 'اكتب اللي محتاجه من اللوحة…';
+  const fW = pjEl('div', 'qinsf'), flt = pjEl('input'); flt.type = 'search'; flt.placeholder = '🔍 أسماء السطوح واللايرات';
+  const chips = pjEl('div', 'qchips'); chips.appendChild(pjEl('small', '', 'اختار اللوحة وأنا أعرضلك أسماء السطوح واللايرات اللي فيها'));
+  fW.append(flt, chips); insR.append(ins, fW); insW.appendChild(insR);
+  // التعليمات أوبشن: مقفولة افتراضياً والحسبة بتمشي عادي زي الأول
+  tR.onclick = () => qtReport(it.value.trim() || pre);
+  tS.onclick = () => qtSoil(() => qtAdd(pre));
+  const insT = pjEl('button', 'qbtn sm qinst', '⚙️ تعليمات اللوحة (اختياري)'); insT.type = 'button';
+  insW.hidden = true; c.append(insT, insW);
+  const insOpen = () => insW.hidden === false;
+  insT.onclick = () => { insW.hidden = !insW.hidden; insT.classList.toggle('on', !insW.hidden); const f = fi.files[0]; if (!insW.hidden && f && fi.files.length === 1 && /\.(dwg|dxf)$/i.test(f.name) && f.size <= 400 * 1048576) preRead(f); if (!insW.hidden) ins.focus(); };
+  let NAMES = { s: [], l: [] };
+  const drawChips = () => {
+    const f = flt.value.trim().toLowerCase(); chips.textContent = '';
+    const mk = (n, t) => { const b = pjEl('button', 'qchip ' + t, (t === 's' ? '◭ ' : '▤ ') + n); b.type = 'button'; b.title = t === 's' ? 'سطح' : 'لاير'; b.onclick = () => { const v = ins.value, at = ins.selectionStart != null ? ins.selectionStart : v.length; ins.value = v.slice(0, at) + '«' + n + '»' + v.slice(at); ins.focus(); }; return b; };
+    const S = NAMES.s.filter((n) => !f || n.toLowerCase().includes(f)), L0 = NAMES.l.filter((n) => !f || n.toLowerCase().includes(f));
+    if (!S.length && !L0.length) { chips.appendChild(pjEl('small', '', NAMES.s.length || NAMES.l.length ? 'مفيش اسم بالشكل ده' : 'اختار اللوحة وأنا أعرضلك أسماء السطوح واللايرات اللي فيها')); return; }
+    S.forEach((n) => chips.appendChild(mk(n, 's'))); L0.slice(0, 60).forEach((n) => chips.appendChild(mk(n, 'l')));
+  };
+  flt.oninput = drawChips;
+  if (pre) { try { const { data } = await sb.from('qt_items').select('detail').eq('item', pre).eq('project_id', p.id).order('created_at', { ascending: false }).limit(1); const t = data && data[0] && data[0].detail && data[0].detail.ins; if (t) { ins.value = t; insW.hidden = false; insT.classList.add('on'); } } catch (e) { /* */ } }
+  // بنقرا اللوحة أول ما تختارها (عشان الأسماء) — الكمية مش بتتحسب غير بعد ما تكتب البند وتدوس «حصر اللوحة»
+  let PRE = null;
+  const preRead = (f) => {
+    const key = f.name + '|' + f.size;
+    if (PRE && PRE.key === key) return PRE.p;
+    chips.textContent = ''; chips.appendChild(pjEl('small', '', '⏳ بقرا اللوحة عشان أعرضلك الأسماء…'));
+    const pr = (async () => {
+      let path = p.id + '/' + Date.now() + '-' + (f.name.replace(/[^\w.\-]+/g, '_').replace(/^_+/, '') || 'drawing.dwg');
+      const up = await qtUpload(path, f, (t) => { chips.textContent = ''; chips.appendChild(pjEl('small', '', '⏳ ' + t)); });
+      if (up.error) return { error: 'تعذّر رفع الملف: ' + up.error.message };
+      path = up.path;
+      const j = await qtAnalyze(path, f.size, (t) => { chips.textContent = ''; chips.appendChild(pjEl('small', '', '⏳ ' + t)); });
+      if (!j.groups) { await qtRm([path]); return { error: j.error || 'تعذّر قراءة اللوحة' }; }
+      qtCF(j);
+      return { path, j };
+    })();
+    PRE = { key, p: pr };
+    pr.then((r) => { if (PRE && PRE.p !== pr) return; if (r.error) { chips.textContent = ''; chips.appendChild(pjEl('small', '', '⚠️ ' + r.error)); PRE = null; return; } NAMES = qtNames(r.j); drawChips(); });
+    return pr;
+  };
+  c.appendChild(pjEl('div', 'qhint', 'اكتب اسم البند اللي عايز كميته، واختار اللوحة (أو كذا لوحة لنفس البند)، ودوس «حصر اللوحة». السيستم مش بيشتغل على اللوحة غير بعد ما تكتب البند.'));
+  const goB = pjEl('button', 'qbtn on', '⚡ حصر اللوحة'); goB.type = 'button'; goB.disabled = true; c.appendChild(goB);
+  const st = pjEl('div', 'qstat'); c.appendChild(st);
+  m.appendChild(c);
+  const res = pjEl('div'); m.appendChild(res);
+  if (pre) { it.value = pre; const n = QT.items.filter((x) => x.item === pre && x.mode !== 'formula').length; if (n) c.appendChild(pjEl('div', 'qhint', 'البند ده فيه ' + n + ' لوحة — اللوحة الجديدة هتتجمع عليهم.')); }
+  if (!(files0 && files0.length)) setTimeout(() => (pre ? fi.click() : it.focus()), 50);
+  let busy = false, ran = false;
+  const sync = () => { goB.disabled = busy || !fi.files[0] || !it.value.trim(); };
+  const go = async () => {
+    const f = fi.files[0]; sync(); if (!f || busy) return;
+    // مفيش شغل على اللوحة غير لما تكتب اسم البند — والكمية بتطلع للاسم اللي كتبته
+    if (!it.value.trim()) { st.textContent = '✍️ اكتب اسم البند الأول، وبعدين دوس «حصر اللوحة»'; it.focus(); return; }
+    if (!pre && fi.files.length > 1) { const fs0 = [...fi.files].filter((x) => /\.(dwg|dxf)$/i.test(x.name) && x.size <= 400 * 1048576); if (!fs0.length) { st.textContent = 'الملفات لازم تكون DWG أو DXF وأقل من 400 ميجا'; return; } return qtBatch(fs0, it.value.trim()); }
+    if (!it.value.trim()) { st.textContent = 'اكتب اسم البند وبعدين دوس «حصر اللوحة»'; it.focus(); return; }
+    if (f.size > 400 * 1048576) { st.textContent = 'الملف أكبر من 400 ميجا'; return; }
+    if (!/\.(dwg|dxf)$/i.test(f.name)) { st.textContent = 'الملف لازم يكون DWG أو DXF'; return; }
+    busy = true; ran = true; sync();
+    try { await go1(f); } catch (e) { st.textContent = '⚠️ حصل خطأ: ' + (e && e.message || e); }
+    finally { busy = false; fi.disabled = false; sync(); }
+  };
+  const go1 = async (f) => {
+    res.textContent = ''; fi.disabled = true;
+    st.innerHTML = '<span class="spin"></span> بيقرا اللوحة…';
+    const rr = await preRead(f);
+    fi.disabled = false;
+    if (rr.error) { st.textContent = '⚠️ ' + rr.error; return; }
+    const path = rr.path, j = rr.j;
+    PRE = null; // اللوحة دي اتاخدت — لو اخترت نفس الملف تاني يترفع من جديد
+    const item = it.value.trim();
+    // فيه تعليمات؟ نفهمها ونعرض اللي فهمناه قبل الحفظ
+    const tx = insOpen() ? ins.value.trim() : '';
+    if (tx) {
+      const I = qtIns(tx, j, item);
+      st.textContent = '';
+      const bx = pjEl('div', 'qinsok');
+      if (I.err) {
+        bx.classList.add('bad'); bx.appendChild(pjEl('b', '', '⚠️ ' + I.err));
+        bx.appendChild(pjEl('div', 'qhint', 'اختار الاسم الصح من الأسماء اللي تحت خانة التعليمات، وعدّل التعليمات ودوس «حصر اللوحة» تاني.'));
+        res.appendChild(bx); PRE = { key: f.name + '|' + f.size, p: Promise.resolve(rr) }; return;
+      }
+      const q = qtQty(j.groups, I.a);
+      bx.append(pjEl('b', '', 'فهمت: ' + I.msg), pjEl('div', 'qinsq', (q == null ? '—' : qtN(q)) + ' ' + QT_MODES[I.a.mode][1]));
+      if (I.a.sel.length > 1) { const ul = pjEl('ul', 'qinsl2'); j.groups.filter((g) => I.a.sel.includes(qtKey(g))).forEach((g) => ul.appendChild(pjEl('li', '', g.layer + ' = ' + qtN(I.a.mode === 'area' ? g.area : g[I.a.mode]) + ' ' + QT_MODES[I.a.mode][1]))); bx.appendChild(ul); }
+      if (I.ok) bx.appendChild(pjEl('div', 'qinsg', I.ok));
+      if (I.warn) { bx.classList.add('warn'); I.warn.forEach((w) => bx.appendChild(pjEl('div', 'qinsw', '⚠️ ' + w))); if (I.alt) bx.appendChild(pjEl('div', 'qinsw', '↳ ' + I.alt)); bx.appendChild(pjEl('div', 'qhint', 'لو ده مقصود احفظ عادي، ولو لأ عدّل التعليمات واختار سطوح جنب بعض.')); }
+      const ok = pjEl('button', 'qbtn on', '✓ تمام، احفظ'); ok.type = 'button';
+      const ed = pjEl('button', 'qbtn', '✎ عدّل التعليمات'); ed.type = 'button';
+      ok.onclick = async () => { ok.disabled = true; st.innerHTML = '<span class="spin"></span> بيحفظ…'; const row = await qtSave(item, f.name, path, j, { ...I.a, ins: tx }, q); if (row) { QT.flash = row.id; QT.tab = 'sum'; qtProject(); } else { ok.disabled = false; st.textContent = 'تعذّر الحفظ'; } };
+      ed.onclick = () => { res.textContent = ''; PRE = { key: f.name + '|' + f.size, p: Promise.resolve(rr) }; ins.focus(); };
+      const bb = pjEl('div', 'hb'); bb.append(ok, ed); bx.appendChild(bb); res.appendChild(bx);
+      if (q == null || !(q > 0)) bx.appendChild(pjEl('div', 'qhint', 'الكمية طالعة صفر — راجع التعليمات.'));
+      return;
+    }
+    let mem = null;
+    try { const { data } = await sb.from('qt_items').select('mode,sel,thickness').eq('item', item).order('created_at', { ascending: false }).limit(1); mem = data && data[0]; } catch (e) { /* */ }
+    QT_TXT = (j.inv && j.inv.texts) || [];
+    const au = qtAuto(item, j.groups, mem), q = au && qtQty(j.groups, au);
+    if (au && q != null && q > 0) {
+      const vf = qtVerify(item, au, q, j);
+      if (vf.st === 'bad') { st.textContent = ''; res.appendChild(qtVBox(vf, q, QT_MODES[au.mode][1])); return; }
+      st.innerHTML = '<span class="spin"></span> بيحفظ…'; const row = await qtSave(item, f.name, path, j, { ...au, vkey: qtVKey(vf) }, q); if (row) { QT.flash = row.id; QT.tab = 'sum'; qtProject(); return; }
+    }
+    st.textContent = '';
+    if (QT_EW.test(item) && !j.groups.some((g) => g.kind === 'surface')) st.textContent = '⚠️ «' + item + '» بيتحسب من سطح الفرق (Volume Surface) زي Volume Dashboard في Civil 3D، واللوحة دي مفيهاش سطح فرق. ادخل اللوحة اللي فيها الـ Volume Surface.';
+    qtPick(res, item, f.name, path, j, null, au || (mem ? { mode: mem.mode, sel: [], th: mem.thickness } : null), true);
+  };
+  fi.onchange = () => { sync(); const f = fi.files[0]; if (insOpen()) { if (f && fi.files.length === 1 && /\.(dwg|dxf)$/i.test(f.name) && f.size <= 400 * 1048576) preRead(f); if (pre && !ins.value.trim()) go(); return; } go(); };
+  if (files0 && files0.length) { try { const dt = new DataTransfer(); dt.items.add(files0[0]); fi.files = dt.files; fi.onchange(); } catch (e) { /* */ } }
+  goB.onclick = go; it.oninput = sync;
+  it.onkeydown = (e) => { if (e.key === 'Enter' && fi.files[0]) go(); };
+  // زي الأول: لو التعليمات مقفولة، الحصر بيبدأ لوحده أول ما يبقى فيه لوحة واسم بند
+  it.onchange = () => { if (!insOpen() && fi.files[0] && it.value.trim() && !busy && !ran) go(); };
+}
+// ===== كذا لوحة مرة واحدة، والبند بيتختار تلقائي من البنود المتسجلة =====
+const QT_CONC = [
+  ['مخلفات', /مخلف/],
+  ['كشط', /قشط|كشط|كشت|milling|scarif/i], ['تشريب', /تشريب|(^|[^a-z])mc([^a-z]|$)|prime/i], ['لاصق', /لاصق|(^|[^a-z])rc([^a-z]|$)|tack/i],
+  ['رابط', /رابط|binder/i], ['سطحي', /سطحي|سطحى|wearing/i], ['احلال', /احلال|replacement/i],
+  ['اساس', /اساس|(^|[^\u0600-\u06FF]|ال)سن([^\u0600-\u06FF]|$)|سن ?\d|base ?course|subbase/i],
+  ['ردم', /ردم|(^|[^a-z])fill([^a-z]|$)|embank/i], ['حفر صخري', /صخر|rock/i], ['حفر', /حفر|قطع|(^|[^a-z])cut([^a-z]|$)|excavat/i],
+  ['طبان', /طبان/], ['نيوجيرسي', /نيوجيرس|نيوجرس|new ?jersey/i], ['بردور', /بردور|curb|kerb/i], ['انترلوك', /انترلوك|interlock/i],
+  ['تخطيط', /تخطيط|دهان|marking/i], ['عداي', /عداي|عبار|culvert/i], ['بلاط', /بلاط|tile/i], ['زراعة', /زراع|landscap/i],
+];
+const qtNorm = (t) => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[_\-.]+/g, ' ').toLowerCase();
+const qtConc = (t) => { const n = qtNorm(t); const c = QT_CONC.find(([, re]) => re.test(n)); return c ? c[0] : null; };
+function qtItemGuess(fname, j, H) {
+  const names = [].concat(QT.items.filter((x) => x.mode !== 'formula').map((x) => x.item), H.map((x) => x.item), QT_ITEMS);
+  const DEF = { 'حفر صخري': 'حفر صخرية', 'مخلفات': 'ازالة المخلفات' };
+  const nameFor = (c) => names.find((n) => qtConc(n) === c) || DEF[c] || null;
+  // 1) اسم الملف
+  const cf = qtConc(fname.replace(/\.(dwg|dxf)$/i, ''));
+  if (cf && nameFor(cf)) return { item: nameFor(cf), why: 'من اسم الملف' };
+  const gs = (j.groups || []).filter((g) => !g.hid), keys = new Set(gs.map(qtKey));
+  // 2) لوحة شبهها اتحصرت قبل كده (نفس الطبقات اللي اتحسب منها البند)
+  const generic = (k) => /^\w+\|(0|DEFPOINTS)?\|/i.test(k);
+  const hm = H.find((x) => { const sel = (x.sel || []).filter((k) => !QT_XK.test(k)); return sel.length && sel.some((k) => !generic(k)) && sel.every((k) => keys.has(k)); });
+  if (hm) return { item: hm.item, why: 'زي لوحة «' + (hm.file_name || hm.item) + '» اتحصرت قبل كده' };
+  // 3) أسماء الطبقات / الكلام المكتوب في اللوحة
+  const sc = {};
+  gs.forEach((g) => { const c = g.kind !== 'surface' && !QT_BG.test(g.layer) && qtConc(g.layer); if (c) sc[c] = (sc[c] || 0) + 1 + Math.log10(1 + (g.area || 0) + (g.length || 0)); });
+  const best = Object.entries(sc).sort((a, b) => b[1] - a[1])[0];
+  if (best && nameFor(best[0])) { const g = gs.find((x) => qtConc(x.layer) === best[0]); return { item: nameFor(best[0]), why: 'من اسم الطبقة «' + g.layer + '»' }; }
+  // 4) فيها سطح فرق من Civil 3D → حفر أو ردم حسب الأكبر
+  const sf = gs.filter((g) => g.src === 's2s');
+  if (sf.length) { const cut = sf.reduce((s, g) => s + (g.cut || 0), 0), fill = sf.reduce((s, g) => s + (g.fill || 0), 0); const c = cut >= fill ? 'حفر' : 'ردم'; return { item: nameFor(c) || c, why: 'اللوحة فيها سطح فرق (' + (c === 'حفر' ? 'القطع' : 'الردم') + ' أكبر)' }; }
+  const tx = ((j.inv && j.inv.texts) || []).map((t) => t && t.t).filter(Boolean).join(' ');
+  const ct = qtConc(tx); if (ct && nameFor(ct)) return { item: nameFor(ct), why: 'من الكلام المكتوب في اللوحة' };
+  return { item: '', why: 'ماعرفتش أحدد البند — اكتبه' };
+}
+async function qtBatch(files, forced) {
+  const p = QT.cur; const m = qtMain(p.name + ' — ' + files.length + ' لوحة', qtProject);
+  const head = pjEl('div', 'qcard'); head.appendChild(pjEl('h3', '', files.length + ' لوحة — ' + (forced ? 'بند «' + forced + '»' : 'البند بيتختار تلقائي')));
+  head.appendChild(pjEl('div', 'qhint', 'راجع البند والكمية لكل لوحة. تقدر تغيّر البند من الخانة، والكمية بتتحسب تاني على طول.'));
+  const dl = pjEl('datalist'); dl.id = 'qtBatchDL'; head.appendChild(dl);
+  m.appendChild(head);
+  const list = pjEl('div'); m.appendChild(list);
+  const foot = pjEl('div', 'qcard'); const saveB = pjEl('button', 'qbtn on', '💾 حفظ الكل'); saveB.type = 'button'; saveB.disabled = true;
+  const cancelB = pjEl('button', 'qbtn', 'إلغاء'); cancelB.type = 'button'; const fst = pjEl('div', 'qstat');
+  foot.append(saveB, cancelB, fst); m.appendChild(foot);
+  const { data: H0 } = await sb.from('qt_items').select('item,mode,sel,thickness,file_name,created_at').neq('mode', 'formula').order('created_at', { ascending: false }).limit(800);
+  const H = (H0 || []).filter((x) => x.mode !== 'manual');
+  const opts = new Set([].concat(QT.items.map((x) => x.item), H.map((x) => x.item), QT_ITEMS).map((v) => (v || '').trim()).filter(Boolean));
+  const fillDL = (extra) => { dl.textContent = ''; const all = new Set(opts); (extra || []).forEach(([vs]) => vs.forEach((v) => v && all.add(v))); all.forEach((v) => { const o = pjEl('option'); o.value = v; dl.appendChild(o); }); };
+  fillDL(); qtSysItems().then((sys) => sys && fillDL(sys));
+  const memFor = (item) => H.find((x) => x.item === item.trim()) || null;
+  const rows = [];
+  cancelB.textContent = 'رجوع للمشروع'; cancelB.title = 'اللوح اللي مااتحفظتش بتتمسح';
+  cancelB.onclick = async () => { const ps = rows.filter((r) => r.path && !r.saved).map((r) => r.path); if (ps.length) await qtRm(ps); qtProject(); };
+  const refresh = () => { const ok = rows.filter((r) => !r.saved && r.q > 0 && r.inc.checked); saveB.disabled = !ok.length || rows.some((r) => r.busy); saveB.textContent = '💾 حفظ ' + (ok.length || '') + ' لوحة'; };
+  files.forEach((f) => {
+    const c = pjEl('div', 'qcard'), top = pjEl('div', 'hrow');
+    const inc = pjEl('input'); inc.type = 'checkbox'; inc.checked = true; inc.title = 'تتحفظ ولا لا';
+    top.append(inc, pjEl('b', '', f.name), pjEl('small', '', '(' + (f.size / 1048576).toFixed(1) + ' ميجا)'));
+    const it = pjEl('input'); it.type = 'text'; /* من غير اقتراحات — البند بيتكتب بإيدك */ it.autocomplete = 'off'; it.placeholder = 'البند'; it.disabled = true;
+    it.style.cssText = 'flex:1;min-width:180px;padding:8px 10px;border-radius:10px;border:1px solid var(--bd,#cbd5e1);font:inherit;background:transparent;color:inherit';
+    const r2 = pjEl('div', 'hrow'); r2.append(pjEl('span', '', 'البند:'), it);
+    const why = pjEl('div', 'qhint'), qv = pjEl('div', 'qstat'), box = pjEl('div');
+    qv.style.cssText = 'font-weight:800;font-size:15px;color:#fcd34d;margin:8px 0';
+    c.append(top, r2, why, qv, box); list.appendChild(c);
+    const r = { f, c, inc, it, why, qv, box, busy: true, q: null }; rows.push(r);
+    inc.onchange = refresh;
+  });
+  const calc = (r) => {
+    const item = r.it.value.trim(); r.box.textContent = ''; r.q = null; r.au = null;
+    if (!item) { r.qv.textContent = 'اكتب البند'; return refresh(); }
+    QT_TXT = (r.j.inv && r.j.inv.texts) || [];
+    const au = qtAuto(item, r.j.groups, memFor(item)), q = au && qtQty(r.j.groups, au);
+    if (au && q != null && q > 0) { r.au = au; r.q = q; r.qv.textContent = 'الكمية: ' + qtN(q, 2) + ' ' + QT_MODES[au.mode][1] + (au.how === 'mem' ? ' — نفس طريقة الحسبة اللي قبل كده' : ''); }
+    else {
+      r.qv.textContent = QT_BASE.test(item) && au && !au.th ? 'بند أساس: اكتب السمك في اسم البند (زي «أساس 25 سم») أو اختار يدوي' : 'السيستم ماعرفش يحسب الكمية لوحده';
+      const b = pjEl('button', 'qbtn', 'اختار اللي يتحسب يدوي'); b.type = 'button';
+      b.onclick = () => { r.saved = true; r.box.textContent = ''; qtPick(r.box, item, r.f.name, r.path, r.j, null, au || null, true); refresh(); };
+      r.box.appendChild(b);
+    }
+    refresh();
+  };
+  for (const r of rows) {
+    r.qv.innerHTML = '<span class="spin"></span> بيرفع…';
+    const path0 = p.id + '/' + Date.now() + '-' + (r.f.name.replace(/[^\w.\-]+/g, '_').replace(/^_+/, '') || 'drawing.dwg');
+    const up = await qtUpload(path0, r.f, (t) => spinTo(r.qv, t));
+    if (up.error) { r.qv.textContent = '⚠️ تعذّر رفع الملف: ' + up.error.message; r.busy = false; r.inc.checked = false; refresh(); continue; }
+    r.path = up.path; r.qv.innerHTML = '<span class="spin"></span> بيقرا اللوحة…';
+    const j = await qtAnalyze(r.path, r.f.size, (t) => spinTo(r.qv, t));
+    r.busy = false;
+    if (!j || !j.groups) { r.qv.textContent = '⚠️ ' + ((j && j.error) || 'تعذّر قراءة اللوحة'); await qtRm([r.path]); r.path = null; r.inc.checked = false; refresh(); continue; }
+    qtCF(j); r.j = j;
+    const g = forced ? { item: forced, why: 'البند اللي كتبته' } : qtItemGuess(r.f.name, j, H);
+    r.it.value = g.item; r.why.textContent = (g.item ? '🤖 ' : '') + g.why; r.it.disabled = false;
+    r.it.onchange = () => { r.why.textContent = 'انت اخترته'; calc(r); };
+    calc(r);
+  }
+  saveB.onclick = async () => {
+    saveB.disabled = true; let n = 0;
+    for (const r of rows) {
+      if (r.saved || !r.inc.checked || !(r.q > 0)) continue;
+      spinTo(fst, 'بيحفظ ' + r.f.name + '…');
+      const row = await qtSave(r.it.value.trim(), r.f.name, r.path, r.j, r.au, r.q);
+      if (row) { r.saved = true; n++; r.qv.textContent = '✅ اتحفظت'; QT.flash = row.id; }
+    }
+    // اللوح اللي شلت علامتها: تتمسح من التخزين
+    const off = rows.filter((r) => !r.saved && r.path && !r.inc.checked);
+    if (off.length) await qtRm(off.map((r) => r.path));
+    off.forEach((r) => { r.path = null; });
+    const rest = rows.filter((r) => !r.saved && r.path);
+    if (!rest.length) { QT.tab = 'sum'; return qtProject(); }
+    fst.textContent = 'اتحفظ ' + n + ' لوحة — فاضل ' + rest.length + ' محتاجين البند أو اختيار يدوي'; refresh();
+  };
+}
+// اللي بيتحفظ: رسمة البند المحسوب كاملة، وباقي عناصر اللوحة أرقامها بس (عشان اللوح الكبيرة تتحفظ بسرعة)
+function qtSlim(groups, sel, inv) {
+  const keep = groups.map((g) => sel.has(qtKey(g)) ? g : { ...g, items: g.kind === 'line' ? (g.items || []).map((it) => ({ closed: it.closed, len: it.len })) : g.kind === 'hatch' ? (g.items || []).map((it) => ({ net: it.net, parts: (it.parts || []).map((p) => ({ a: p.a, hole: p.hole })) })) : g.items, geom: [] });
+  const iv = inv ? { ...inv, texts: (inv.texts || []).slice(0, 400), dims: (inv.dims || []).slice(0, 200), civ: (inv.civ || []).slice(0, 300) } : null;
+  return { keep, inv: iv };
+}
+// ===== تقرير الجسات (قطاعات الصخر): Station من/إلى + العرض + العمق =====
+const qtSta = (t) => { const m = /(\d+)\s*\+\s*(\d{1,3}(?:\.\d+)?)/.exec(String(t)); return m ? +m[1] * 1000 + +m[2] : null; };
+const qtRockLen = (r) => Math.abs((qtSta(r.to) || 0) - (qtSta(r.from) || 0));
+const qtRockVol = (r) => qtRockLen(r) * (+r.w || 0) * (+r.d || 0);
+let PDFJS = null;
+async function qtPdfLines(file) {
+  if (!PDFJS) { await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }); PDFJS = window.pdfjsLib; PDFJS.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; }
+  const pdf = await PDFJS.getDocument({ data: await file.arrayBuffer() }).promise, lines = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent(), rows = [];
+    tc.items.forEach((it) => { const s = String(it.str || '').trim(); if (!s) return; const y = it.transform[5], x = it.transform[4]; let r = rows.find((q) => Math.abs(q.y - y) < 4); if (!r) { r = { y, items: [] }; rows.push(r); } r.items.push({ x, s }); });
+    rows.forEach((r) => lines.push(r.items.sort((a, b) => a.x - b.x).map((i) => i.s)));
+  }
+  return lines;
+}
+function qtRockParse(lines) {
+  const out = []; let lastW = null;
+  lines.forEach((ln) => {
+    const toks = ln.join(' ').match(/\d+\s*\+\s*\d{3}(?:\.\d+)?|-?\d+(?:[.,]\d+)?/g) || [];
+    const st = toks.filter((t) => /\+/.test(t)); if (st.length !== 2) return;
+    const a = qtSta(st[0]), b = qtSta(st[1]); const from = a < b ? st[0] : st[1], to = a < b ? st[1] : st[0], L = Math.abs(b - a); if (!L) return;
+    const nums = toks.filter((t) => !/\+/.test(t)).map((t) => +t.replace(',', '.')).filter((v) => v > 0 && v !== L);
+    let w = null, d = null;
+    for (const v of nums) for (const u of nums) { if (u === v || w) continue; if (nums.some((A) => Math.abs(A - L * v * u) <= Math.max(1, 0.01 * A))) { w = Math.max(u, v); d = Math.min(u, v); } }
+    if (!w) { w = lastW || nums.find((v) => v > 5 && v < 60) || null; d = nums.filter((v) => v !== w && v > 0 && v <= 20).sort((x, y) => x - y)[0] || null; }
+    if (!w || !d) return; lastW = w;
+    out.push({ from: from.replace(/\s/g, ''), to: to.replace(/\s/g, ''), w, d });
+  });
+  return out;
+}
+function qtRockBox(ROCK, redraw) {
+  const b = pjEl('div', 'qcard');
+  const h = pjEl('div', 'hrow'); h.appendChild(pjEl('b', '', '🪨 تقرير جسات (قطاعات الصخر)'));
+  const fi = pjEl('input'); fi.type = 'file'; fi.accept = '.pdf'; fi.hidden = true;
+  const up = pjEl('button', 'qbtn', ROCK.rows.length ? '📎 تقرير تاني' : '📎 إرفاق تقرير جسات'); up.type = 'button'; up.onclick = () => fi.click();
+  const add = pjEl('button', 'qbtn', '+ سطر'); add.type = 'button'; add.onclick = () => { ROCK.rows.push({ from: '0+000', to: '0+100', w: (ROCK.rows[0] || {}).w || 14.75, d: 1 }); redraw(); };
+  h.append(up, add, fi); b.appendChild(h);
+  const st = pjEl('div', 'qhint'); b.appendChild(st);
+  fi.onchange = async () => {
+    const f = fi.files[0]; if (!f) return; st.textContent = 'بيقرا التقرير…';
+    try { const rows = qtRockParse(await qtPdfLines(f)); if (!rows.length) { st.textContent = 'ماعرفتش أقرا جدول الصخر من الملف — ضيف السطور بإيدك'; return; } ROCK.rows = rows; ROCK.file = f.name; redraw(); }
+    catch (e) { st.textContent = 'تعذّر قراءة الملف'; }
+  };
+  if (!ROCK.rows.length) { st.textContent = 'لو فيه صخر: ارفع تقرير الجسات (PDF) والمنظومة هتقسم الحفر لصخري (من التقرير) ومتماسكة (الإجمالي شامل الإحلال − الصخر).'; return b; }
+  const t = pjEl('table', 'htab'); const hr = pjEl('tr'); ['من', 'إلى', 'الطول', 'العرض', 'العمق', 'م³', ''].forEach((x) => hr.appendChild(pjEl('th', '', x))); t.appendChild(hr);
+  ROCK.rows.forEach((r, i) => {
+    const tr = pjEl('tr');
+    const inp = (k, w) => { const td = pjEl('td'), x = pjEl('input'); x.value = r[k]; x.style.cssText = 'width:' + w + 'px;background:transparent;color:inherit;border:1px solid rgba(148,163,184,.4);border-radius:6px;padding:3px;font:inherit'; x.onchange = () => { r[k] = k === 'w' || k === 'd' ? +x.value : x.value.trim(); redraw(); }; td.appendChild(x); return td; };
+    const del = pjEl('button', 'qbtn', '✕'); del.type = 'button'; del.onclick = () => { ROCK.rows.splice(i, 1); redraw(); };
+    const tdd = pjEl('td'); tdd.appendChild(del);
+    tr.append(inp('from', 70), inp('to', 70), pjEl('td', 'n', qtN(qtRockLen(r))), inp('w', 55), inp('d', 45), pjEl('td', 'n', qtN(qtRockVol(r))), tdd); t.appendChild(tr);
+  });
+  const w = pjEl('div', 'htw'); w.appendChild(t); b.appendChild(w);
+  b.appendChild(pjEl('div', 'qstat', 'إجمالي الصخر = ' + qtN(ROCK.rows.reduce((s, r) => s + qtRockVol(r), 0)) + ' م³ — راجع السطور وعدّل لو حاجة اتقرت غلط'));
+  return b;
+}
+async function qtSave(item, fname, path, R, a, q, existing) {
+  const groups = R.groups || [], sel = new Set(a.sel.filter((k) => !QT_XK.test(k)));
+  const sl = qtSlim(groups, sel, R.inv), keep = sl.keep;
+  let extra = [];
+  if (a.mode === 'fill') { const old = existing && (existing.sel || []).find((k) => /^A\|/.test(k)); extra = ['B|' + (+q.toFixed(3))].concat(old ? [old] : []); }
+  const vk = a.vkey || qtVKey(qtVerify(item, a, q, R));
+  const row = { item, unit: QT_MODES[a.mode][1], mode: a.mode, thickness: a.mode === 'volume' ? a.th : null, qty: +q.toFixed(3), sel: [...sel, ...extra, ...vk], detail: { groups: keep, bbox: R.bbox, warnings: R.warnings || [], only: a.only || null, inv: sl.inv, _cf: 1, rock: a.rock || null, merge: a.merge || null, ins: a.ins || null } };
+  const cols = 'id,item,unit,mode,thickness,qty,file_name,file_path,sel,note,sort,created_at';
+  let res;
+  if (existing) res = await sb.from('qt_items').update(row).eq('id', existing.id).select(cols).single();
+  else res = await sb.from('qt_items').insert({ ...row, project_id: QT.cur.id, file_name: fname, file_path: path, sort: QT.items.length }).select(cols).single();
+  if (res.error) { alert('تعذّر الحفظ'); return null; }
+  await sb.from('qt_projects').update({ updated_at: new Date().toISOString() }).eq('id', QT.cur.id);
+  if (existing) QT.items = QT.items.map((y) => (y.id === existing.id ? res.data : y)); else QT.items.push(res.data);
+  await qtRecalc();
+  return res.data;
+}
+// اختيار الحاجة اللي تتحسب يدوي (لو السيستم ماعرفش، أو من «تعديل الحسبة» في التفاصيل)
+// مراجعة: الحساب دايماً Surface to Surface — ولو اللوحة فيها جدول Cut/Fill من Civil بنقارن بيه بس
+
+// ===== المراجعة: المنظومة متطلعش رقم غير لما تتأكد منه بطريقتين =====
+// المصادر التانية: جدول Cut/Fill من Civil، أسطح الفرق اللي Civil عاملها، والأرقام المكتوبة في اللوحة (كمية = ...)
+// ok = فيه مصدر تاني مطابق (فرق ≤ 1%) · bad = فيه مصدر تاني للبند ده ومش مطابق · none = مفيش حاجة في اللوحة نراجع عليها
+
+// ===== أبعاد الطرق للمراجعة: [{n, L, W}] في qt_projects.roads =====
+const QT_ASPH = /اسفلت|أسفلت|سطحي|رابط|تشريب|لاصق|(^|[^a-z])(mc|rc)([^a-z]|$)|prime|tack|wearing|binder/i;
+function qtRoadArea(item, a) {
+  const R0 = (QT.cur && QT.cur.roads) || []; if (!R0.length || !(a.mode === 'area' || a.mode === 'volume')) return null;
+  // السطر اللي مكتوب فيه «سن/أساس» للسن، و«أسفلت» (أو من غير اسم) للأسفلت
+  const isB = (r) => /سن|اساس|أساس|base/i.test(r.n || ''), RB = R0.filter(isB), R = R0.filter((r) => !isB(r));
+  const isBaseItem = QT_BASE.test(item) || /(^|\s)سن/.test(item);
+  if (isBaseItem && RB.length) { const AB = RB.reduce((t, r) => t + (+r.L || 0) * (+r.W || 0), 0); if (AB > 0) return { v: AB, src: 'أبعاد السن اللي كتبتها: الطول × العرض = ' + qtN(AB) + ' م²' }; }
+  const L = R.reduce((t, r) => t + (+r.L || 0), 0), A = R.reduce((t, r) => t + (+r.L || 0) * (+r.W || 0), 0); if (!(A > 0)) return null;
+  if (isBaseItem) {
+    // زيادة العرض: سمك 40سم = 50سم من كل ناحية، سمك 20–25سم = 25سم من كل ناحية
+    const th = a.th || qtThick(item); const side = !th ? 0 : Math.abs(th - 0.4) < 0.011 ? 0.5 : th >= 0.195 && th <= 0.255 ? 0.25 : 0, ext = 2 * side;
+    return { v: A + ext * L, src: 'أبعاد الطرق: الطول × (العرض' + (side ? ' + ' + qtN(side, 2) + 'م يمين + ' + qtN(side, 2) + 'م شمال' : '') + ') = ' + qtN(A + ext * L) + ' م²' + (side ? '' : (th ? ' (السمك ' + qtN(th, 2) + 'م — من غير زيادة عرض)' : '')) };
+  }
+  if (QT_ASPH.test(item)) return { v: A, src: 'أبعاد الطرق: الطول × العرض = ' + qtN(A) + ' م²' };
+  return null;
+}
+async function qtRoadsDlg() {
+  const R = (QT.cur && QT.cur.roads) || [];
+  const v = await qtForm('أبعاد الطرق', 'اكتب كل سطر: أسفلت أو سن، وبعده الطول × العرض بالمتر — مثلاً:\nأسفلت: 2500 × 12\nسن: 2500 × 13\nلو كتبت أسفلت بس، السن بيتحسب لوحده من عرض الأسفلت. المنظومة بتراجع مسطحات الأسفلت والسن عليها (السن سمك 40سم عرضه بيزيد 50سم من كل ناحية، وسمك 20–25سم بيزيد 25سم من كل ناحية).', [
+    { k: 't', label: 'الطرق', type: 'area', value: R.map((r) => (r.n ? r.n + ': ' : '') + r.L + ' × ' + r.W).join('\n'), req: false },
+  ], 'حفظ');
+  if (!v) return;
+  const out = []; String(v.t || '').split(/\n+/).forEach((ln) => { const m = /^(?:(.*?)[:：]\s*)?([\d.,]+)\s*[x×*\s]\s*([\d.,]+)\s*$/.exec(ln.trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))); if (m) out.push({ n: (m[1] || '').trim(), L: +m[2].replace(/,/g, ''), W: +m[3].replace(/,/g, '') }); });
+  const { error } = await sb.from('qt_projects').update({ roads: out.length ? out : null }).eq('id', QT.cur.id); if (error) return alert('تعذّر الحفظ');
+  QT.cur.roads = out; qtProject();
+}
+function qtVerify(item, a, q, R) {
+  if (!(q > 0) || !R) return { st: 'none' };
+  const near = (x, y, tol) => x > 0 && y > 0 && Math.abs(x - y) <= (tol ? tol * Math.max(x, y) : Math.max(0.5, 0.001 * Math.max(x, y)));
+  const mode = a.mode, G = R.groups || [], sel = new Set(a.sel || []), refs = [];
+  const base = a.th ? q / a.th : null; // قبل السمك
+  if (mode === 'cut' || mode === 'fill') {
+    G.filter((g) => g.src === 'table' && !sel.has(qtKey(g))).forEach((g) => refs.push({ v: g[mode], src: 'جدول Civil «' + String(g.layer).replace(/\s*\(جدول Civil\)$/, '') + '»', strong: true }));
+    if (G.some((g) => g.src === 'table' && sel.has(qtKey(g)))) G.filter((g) => g.src === 's2s').forEach((g) => refs.push({ v: g[mode], src: 'حسابي بين السطحين ' + g.layer, tol: 0.06, strong: true }));
+    G.filter((g) => g.kind === 'surface' && !g.src && !sel.has(qtKey(g))).forEach((g) => refs.push({ v: g[mode], src: 'سطح الفرق في Civil ' + g.layer, strong: false }));
+    G.filter((g) => g.aea && sel.has(qtKey(g))).forEach((g) => refs.push({ v: mode === 'fill' ? g.tinFill : g.tinCut, src: 'الحجم بين السطحين مباشرة', tol: 0.06, strong: false }));
+  }
+  // أبعاد الطرق (الطول × العرض) من بيانات المشروع: الأسفلت/MC/RC = الطول × العرض، والسن سمك 40سم = الطول × (العرض + 1م)
+  const rd = qtRoadArea(item, a);
+  if (rd) refs.push({ v: rd.v * (a.mode === 'volume' && a.th ? a.th : 1), src: rd.src, tol: 0.03, strong: true });
+  // النصوص: «... = 301473 م3» — بناخد آخر رقم بعد = أو الرقم اللي جنبه وحدة
+  const itT = hubToks(item).filter((w) => w.length >= 3);
+  const unitRe = mode === 'length' || mode === 'paint' ? /م\.?\s*ط|متر\s*طولي|\bm\b|\bl\.?m/i : mode === 'area' ? /م\s*[²2]|m2|مسطح|مساحة/i : mode === 'count' ? /عدد/ : /م\s*[³3]|m3|حجم|كمية/i;
+  ((R.inv && R.inv.texts) || []).forEach((t) => {
+    const tx = String(t && t.t || ''); if (!/[=:]/.test(tx) || !/\d/.test(tx)) return;
+    const rel = hubToks(tx).some((w) => itT.some((x) => hubTokEq(w, x))) || /اجمال|إجمال|total|كمية|الكميه/i.test(tx);
+    if (!rel) return;
+    const seg = tx.split(/[=:]/).pop(), m = /-?\d[\d,]*(?:\.\d+)?/.exec(seg); if (!m) return;
+    const v = +m[0].replace(/,/g, ''); if (!(v >= 1)) return;
+    const mine = hubToks(tx).some((w) => itT.some((x) => hubTokEq(w, x)));
+    refs.push({ v, src: 'المكتوب في اللوحة: «' + tx.slice(0, 90) + '»', strong: mine && unitRe.test(tx) });
+  });
+  const hit = refs.find((r) => near(q, r.v, r.tol) || (base && near(base, r.v, r.tol)));
+  if (hit) return { st: 'ok', v: hit.v, src: hit.src };
+  const st = refs.filter((r) => r.strong);
+  if (st.length) return { st: 'bad', v: st[0].v, src: st[0].src };
+  return { st: 'none' };
+}
+const qtVKey = (v) => (v && v.st === 'ok' ? ['V|ok|' + String(v.src).slice(0, 160)] : v && v.st === 'none' ? ['V|none'] : []);
+function qtVBox(v, q, unit) {
+  const b = pjEl('div', 'qinsok bad');
+  b.append(pjEl('b', '', '⛔ مش متأكدة من الرقم — ماتحفظش'), pjEl('div', '', 'حسابي: ' + qtN(q) + ' ' + unit), pjEl('div', '', 'بس ' + v.src + ' = ' + qtN(v.v)), pjEl('div', 'qhint', 'الرقمين مختلفين، فالمنظومة مش هتحط رقم مش متأكدة منه. ابعت اللوحة للمراجعة.'));
+  return b;
+}
+function qtCheck(R, s2G) {
+  const T = (R.groups || []).filter((g) => g.src === 'table' && (g.cut || g.fill)); if (!T.length) return null;
+  const seen = new Set(), rows = T.filter((t) => { const k = Math.round(t.cut) + '|' + Math.round(t.fill); if (seen.has(k)) return false; seen.add(k); return true; });
+  const d = (a, b) => Math.abs(a - b) / Math.max(1, Math.abs(b));
+  const cand = []; s2G.forEach((g) => { cand.push({ n: g.layer, cut: g.cut, fill: g.fill }); if (g.rep) cand.push({ n: g.layer + ' (من غير الإحلال)', cut: g.rep.cutD, fill: g.rep.fillD }); });
+  const box = pjEl('div', 'qhint'); box.style.cssText = 'display:grid;gap:6px;border:1px dashed rgba(148,163,184,.6);padding:10px;border-radius:10px';
+  box.appendChild(pjEl('b', '', '🔎 مراجعة على جدول Civil اللي في اللوحة'));
+  rows.forEach((t) => {
+    const nm = t.layer.replace(/\s*\(جدول Civil\)$/, '');
+    let best = null; cand.forEach((c) => { const e = Math.max(d(c.cut, t.cut), d(c.fill, t.fill)); if (!best || e < best.e) best = { ...c, e }; });
+    const ln = pjEl('div', '', nm + ': حفر ' + qtN(t.cut) + ' · ردم ' + qtN(t.fill) + ' م³ ← ');
+    if (!best) ln.appendChild(pjEl('b', '', '— مفيش سطوح عندي أقارن بيها'));
+    else if (best.e < 0.005) ln.appendChild(pjEl('b', '', '✅ مطابق لحسابي ' + best.n));
+    else { ln.appendChild(pjEl('b', '', '❌ مش مطابق')); ln.appendChild(pjEl('small', '', ' — أقرب حساب عندي ' + best.n + ': حفر ' + qtN(best.cut) + ' · ردم ' + qtN(best.fill) + ' (فرق حفر ' + qtN(best.cut - t.cut) + ' · ردم ' + qtN(best.fill - t.fill) + ')')); }
+    box.appendChild(ln);
+  });
+  return box;
+}
+function qtPick(box, item, fname, path, R, existing, start, isNew) {
+  // الحفر والردم: بيظهر Surface to Surface بس، وباقي البنود: الهاتشات والخطوط والبلوكات بس (من غير السطوح)
+  const s2G = (R.groups || []).filter((g) => g.src === 's2s' || (g.kind === 'surface' && !g.src && g.exact !== false)), otherG = (R.groups || []).filter((g) => g.kind !== 'surface' || g.src === 'tin');
+  const ewItem = QT_EW.test(item);
+  const ROCK = { rows: (existing && existing._rock) || [], file: '' }; // قطاعات الصخر من تقرير الجسات
+  const merge = true; // كل اللي اتحسب من اللوحة بيتحفظ بند واحد باسم البند اللي كتبته // أكتر من مقارنة بتتجمع في بند واحد (مراحل القطع)
+  let sel = new Set((start && start.sel) || (existing && existing.sel) || []), mode = (start && start.mode) || (existing && existing.mode) || 'area';
+  if (ewItem && mode !== 'cut' && mode !== 'fill') mode = qtEwMode(item);
+  let groups = mode === 'cut' || mode === 'fill' ? s2G : otherG;
+  let th = (start && start.th) || (existing && existing.thickness ? +existing.thickness : null), only = (R.only || (start && start.only)) || null;
+  const c = pjEl('div', 'qcard'); c.appendChild(pjEl('h3', '', (existing ? 'تعديل حسبة ' : '') + item));
+  const wrap = pjEl('div', 'qdet'), svgBox = pjEl('div', 'qsvgbox'), side = pjEl('div');
+  wrap.append(svgBox, side); c.appendChild(wrap); box.appendChild(c);
+  const tot = pjEl('div', 'qtotal');
+  const draw = () => {
+    groups = mode === 'cut' || mode === 'fill' ? s2G : otherG;
+    svgBox.textContent = ''; svgBox.appendChild(qtSvg(mode === 'cut' || mode === 'fill' ? otherG.concat(s2G) : groups, sel, R.bbox, R.inv, mode));
+    side.textContent = '';
+    side.appendChild(pjEl('div', 'qhint', QT_BASE.test(item) && mode === 'volume' ? 'بند الأساس وحدته م³ = مساحة الهاتش × سمك الطبقة. ' + (th ? 'السمك ' + qtN(th, 2) + ' م' : 'اكتب سمك الطبقة بالمتر (مثلاً 0.25)') + (sel.size ? '' : ' وعلّم على الهاتش.') : isNew ? 'مقدرتش أحدد «' + item + '» لوحدي في اللوحة دي. علّم على الحاجة اللي تتحسب، وهفتكرها للبند ده بعد كده.' : 'علّم على الحاجة اللي تتحسب واختار نوع الكمية.'));
+    const ml = pjEl('div', 'qmodes');
+    Object.entries(QT_MODES).filter(([k]) => !ewItem || k === 'cut' || k === 'fill').forEach(([k, [t]]) => { const b = pjEl('button', mode === k ? 'on' : '', t); b.type = 'button'; b.onclick = () => { mode = k; if (k !== 'count') only = null; draw(); }; ml.appendChild(b); });
+    side.appendChild(ml);
+    if (mode === 'volume') {
+      const l = pjEl('label', 'qf inl'); l.appendChild(pjEl('span', '', 'السُمك / العمق (م)'));
+      const i = pjEl('input'); i.type = 'number'; i.step = '0.01'; i.min = '0'; i.value = th || ''; i.placeholder = 'مثلاً 0.40';
+      i.oninput = () => { th = parseFloat(i.value) || null; calc(); }; l.appendChild(i); side.appendChild(l);
+      setTimeout(() => { if (!th) i.focus(); }, 30);
+    }
+    const ewm = mode === 'cut' || mode === 'fill';
+    const list = pjEl('div', 'qglist');
+    groups.filter((g) => !ewm || g[mode] > 0.5 || sel.has(qtKey(g))).forEach((g) => {
+      const k = qtKey(g), row = pjEl('label', 'qgi' + (sel.has(k) ? ' on' : ''));
+      const cb = pjEl('input'); cb.type = 'checkbox'; cb.checked = sel.has(k);
+      cb.onchange = () => { if (cb.checked) sel.add(k); else sel.delete(k); draw(); };
+      const sw = pjEl('i'); sw.style.background = g.hex;
+      const v = pjEl('span', 'v', g.kind === 'surface' ? (ewm ? (mode === 'fill' ? 'ردم ' + qtN(g.fill) : 'حفر ' + qtN(g.cut)) + ' م³' : 'ردم ' + qtN(g.fill) + ' · حفر ' + qtN(g.cut) + ' م³') : g.kind === 'hatch' ? qtN(g.area) + ' م²' : g.kind === 'line' ? qtN(g.length) + ' م.ط' : g.n + ' عدد');
+      if (g.kind === 'line') v.appendChild(pjEl('small', '', g.n + ' خط' + (g.area ? ' · مقفول ' + qtN(g.area) + ' م²' : '') + (g.paint < g.length - 0.01 ? ' · مدهون ' + qtN(g.paint) : '')));
+      row.append(cb, sw, pjEl('b', '', ewm ? '' : qtKind(g)), pjEl('span', 'ly', g.layer + qtTag(g)), v);
+      if (g.hid) row.classList.add('hid');
+      list.appendChild(row);
+    });
+    if (ewm && groups.length) { // الحفر/الردم: الرقم بس، والاختيارات متخبية
+      const pk = groups.filter((g) => sel.has(qtKey(g)));
+      const hd = pjEl('div', 'qhint'); hd.style.cssText = 'font-size:1.05em';
+      hd.textContent = pk.length ? 'قارنت ' + pk.map((g) => g.layer).join(' + ') : 'اختار السطحين اللي يتقارنوا من تحت ⬇';
+      side.appendChild(hd);
+      const dt = pjEl('details'); dt.open = !pk.length; const sm = pjEl('summary', '', 'غيّر السطحين'); sm.style.cssText = 'cursor:pointer;font-weight:800;margin:6px 0';
+      dt.append(sm, list); side.appendChild(dt);
+    } else side.appendChild(list);
+    (R.warnings || []).filter(qtWarnOk).forEach((w) => side.appendChild(pjEl('div', 'qwarn', '⚠️ ' + w)));
+    side.appendChild(tot);
+    if (R.inv && mode !== 'cut' && mode !== 'fill') side.appendChild(qtInventory(R.inv, groups));
+    if (mode === 'cut') side.appendChild(qtRockBox(ROCK, () => draw()));
+    if ((mode === 'cut' || mode === 'fill') && !s2G.length) side.appendChild(pjEl('div', 'qwarn', '⚠️ السطوح مش محفوظة جوه ملف اللوحة (غالباً Data Shortcut)، فمقدرش أحسب Surface to Surface. صدّر اللوحة من Civil والسطوح جواها وارفعها تاني.'));
+    if (mode === 'cut' || mode === 'fill') { const ck = qtCheck(R, s2G); if (ck) side.appendChild(ck); }
+    calc();
+  };
+  // أسماء البنود اللي هتتحفظ (انت اللي بتسميها) — لكل سطح مختار في الحفر/الردم بند لوحده
+  const names = {};
+  const calc = () => {
+    tot.textContent = '';
+    const a = { mode, sel: [...sel], th, only: mode === 'count' ? only : null, merge: merge && (mode === 'cut' || mode === 'fill') };
+    const u = QT_MODES[mode][1];
+    const ew = mode === 'cut' || mode === 'fill';
+    const sg = ew ? groups.filter((g) => g.kind === 'surface' && sel.has(qtKey(g))) : [];
+    const split = (sg.length > 1 && !a.merge) || (mode === 'cut' && ROCK.rows.length > 0);
+    // كل سطر = بند هيتحفظ: اسمه + اختياره + كميته
+    let rows = split ? sg.map((g) => ({ k: qtKey(g), g, a: { ...a, sel: [qtKey(g)] } })) : [{ k: '*', g: null, a }];
+    rows.forEach((r, i) => { r.q = qtQty(groups, r.a); if (names[r.k] == null) names[r.k] = i === 0 ? item : ''; });
+    // تقرير جسات: الصخر من التقرير، والمتماسكة = إجمالي الحفر (شامل الإحلال) − الصخر
+    const rk = mode === 'cut' && ROCK.rows.length ? +ROCK.rows.reduce((t, x) => t + qtRockVol(x), 0).toFixed(3) : 0;
+    if (rk) {
+      const tot = rows.reduce((t, r) => t + (r.q || 0), 0), info = { rows: ROCK.rows.map((x) => ({ ...x, v: +qtRockVol(x).toFixed(3) })), total: rk, cut: +tot.toFixed(3), file: ROCK.file };
+      rows = [{ k: 'rock', g: null, a: { ...a, rock: { ...info, part: 'rock' } }, q: rk }, { k: 'rest', g: null, a: { ...a, rock: { ...info, part: 'rest' } }, q: +(tot - rk).toFixed(3) }];
+      if (names.rock == null) names.rock = 'حفر صخري'; if (names.rest == null) names.rest = 'حفر متماسكة';
+    }
+    const box2 = pjEl('div'); box2.style.cssText = 'display:grid;gap:8px;width:100%';
+    rows.forEach((r) => {
+      const ln = pjEl('div'); ln.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap';
+      const inp = pjEl('input'); inp.type = 'text'; inp.value = names[r.k]; inp.placeholder = 'اسم البند (مثلاً حفر عادية)'; /* من غير اقتراحات — البند بيتكتب بإيدك */ inp.autocomplete = 'off';
+      inp.style.cssText = 'flex:1;min-width:160px;padding:8px 10px;border-radius:10px;border:1px solid rgba(148,163,184,.45);font:inherit;font-weight:800;background:transparent;color:inherit';
+      inp.oninput = () => { names[r.k] = inp.value; upd(); const tl = box2.lastChild; if (split && tl && tl.firstChild) tl.firstChild.textContent = 'الإجمالي (' + rows.map((x) => String(names[x.k] || '').trim() || '؟').join(' + ') + ') ='; };
+      ln.append(inp, pjEl('span', '', '='), pjEl('b', '', r.q == null ? '—' : qtN(r.q)), pjEl('span', '', u));
+      box2.appendChild(ln);
+      if (r.g) box2.appendChild(pjEl('small', '', r.g.layer));
+    });
+    if (split) { // إجمالي البنود اللي هتتضاف
+      const sum = rows.reduce((t, r) => t + (r.q || 0), 0), tl = pjEl('div');
+      tl.style.cssText = 'display:flex;gap:8px;align-items:center;border-top:1px solid rgba(255,255,255,.25);padding-top:8px;margin-top:2px';
+      tl.append(pjEl('span', '', 'الإجمالي (' + rows.map((r) => String(names[r.k] || '').trim() || '؟').join(' + ') + ') ='), pjEl('b', '', qtN(sum)), pjEl('span', '', u));
+      box2.appendChild(tl);
+    }
+    tot.appendChild(box2);
+    const act = pjEl('div', 'qact');
+    const valid = () => rows.every((r) => r.q != null && String(names[r.k] || '').trim());
+    // حفظ: بيضيف بنود جديدة تحت اللي محفوظ (مابيشيلش القديم)
+    const sv = pjEl('button', 'qbtn on', existing ? '＋ حفظ كبند جديد' : '✓ حفظ'); sv.type = 'button';
