@@ -1,0 +1,536 @@
+    { k: 'sec', label: 'القسم', options: PJ_SECS, value: c ? c.sec : PJ_SECS[7] },
+  ], c ? 'حفظ' : 'إضافة');
+  if (!v) return;
+  if (c) Object.assign(c, v); else { const k = b.custom.reduce((m, x) => Math.max(m, x.k), PJ_CUS) + 1; b.custom.push({ k, ...v }); b.sec = b.sec || {}; b.sec[k] = v.sec; }
+  if (c) { b.sec = b.sec || {}; b.sec[c.k] = v.sec; }
+  paSave(); after && after();
+}
+function pjBoqHtml() {
+  const p = PJ.cur, pp = $('pjPaper'); if (!pp) return '';
+  const c = pp.cloneNode(true); c.querySelectorAll('.noexp,input,textarea,select').forEach((x) => x.remove());
+  // الطباعة دايماً A3 بعرض الورقة كله، والجدول بيكمل على صفحات من غير ما صف يتقطع
+  const xl = '<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>موازنة</x:Name><x:WorksheetOptions><x:DisplayRightToLeft/><x:FitToPage/><x:Print><x:ValidPrinterInfo/><x:PaperSizeIndex>8</x:PaperSizeIndex><x:FitWidth>1</x:FitWidth><x:FitHeight>0</x:FitHeight></x:Print></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->';
+  return '<html dir="rtl" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><title>موازنة ' + p.name.replace(/</g, '&lt;') + '</title>' + xl + '<style>' + PJ_FORM_CSS + PJ_A3_CSS + '</style></head><body>' + c.outerHTML + '</body></html>';
+}
+const PJ_A3_CSS = `@page{size:A3 portrait;margin:12mm 10mm}
+@media print{html,body{width:auto}.pjpaper{max-width:none;padding:0;margin:0}
+table.pjform{width:100%!important}
+table.pjform th,table.pjform td{font-size:14.5px;padding:6px 8px}
+table.pjform td.d{font-size:13.5px}
+table.pjform tr{break-inside:avoid;page-break-inside:avoid}
+table.pjform tr.yh,table.pjform tr.yh+tr,table.pjform tr.part{break-after:avoid;page-break-after:avoid}
+.pjtitle{font-size:22px}}`;
+// ===== ملف xlsx حقيقي (من غير مكتبات): zip بدون ضغط + XML =====
+const pjCrc = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return (u) => { let c = 0xffffffff; for (let i = 0; i < u.length; i++) c = t[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }; })();
+function pjZip(files) { // [[name, string]]
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  for (const [n, txt] of files) {
+    const nm = enc.encode(n), d = enc.encode(txt), crc = pjCrc(d);
+    const h = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(d.length), ...u32(d.length), ...u16(nm.length), ...u16(0)]);
+    parts.push(h, nm, d);
+    cen.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(d.length), ...u32(d.length), ...u16(nm.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nm);
+    off += h.length + nm.length + d.length;
+  }
+  const cs = cen.reduce((a, x) => a + x.length, 0);
+  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cs), ...u32(off), ...u16(0)]);
+  return new Blob([...parts, ...cen, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+// Excel بمعادلات زي شيت الموازنة: الإجمالي = الكمية × الفئة ÷ 1,000,000 ، والإجماليات SUM
+function pjExport() {
+  const B = PJ.boqD; if (!B) return;
+  const X = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const col = (c) => 'ABCDEFGH'[c - 1];
+  const W = false, cP = W ? 6 : 5, cT = W ? 7 : 6, cN = W ? 8 : 7, L = col(cN), LP = col(cP), LT = col(cT);
+  const rows = new Map(), merges = [], heights = {};
+  const put = (r, c, st, v, f) => { if (!rows.has(r)) rows.set(r, []); rows.get(r).push({ c, st, v, f }); };
+  const boxRow = (r, c1, c2, st) => { for (let c = c1; c <= c2; c++) put(r, c, st, null); }; // حدود الخلايا المدموجة
+  let r = 1;
+  put(r, 1, 1, B.title); boxRow(r, 2, cN, 0); merges.push('A1:' + L + '1'); heights[r] = 34; r += 2;
+  let subStart = 0, partSubs = [], partTots = [], allSubs = [], sumRows = [];
+  for (const x of B.rows) {
+    if (x.t === 'part') { put(r, 1, 2, x.label); boxRow(r, 2, cN, 2); merges.push('A' + r + ':' + L + r); heights[r] = 26; r++; partSubs = []; continue; }
+    if (x.t === 'sec') {
+      ['م', 'البند', 'الوحدة', 'الكمية'].concat(W ? ['الطقم'] : [], ['الفئة', 'الاجمالي ( جنيه )', 'ملاحظات']).forEach((h, i) => put(r, i + 1, 3, h));
+      [1, 3, 4, 5, 6, 7].concat(W ? [8] : []).forEach((c) => { put(r + 1, c, 3, null); merges.push(col(c) + r + ':' + col(c) + (r + 1)); });
+      heights[r] = 34; put(r + 1, 2, 4, x.name); heights[r + 1] = 22; r += 2; subStart = r; continue;
+    }
+    if (x.t === 'it') {
+      put(r, 1, 5, x.k); put(r, 2, 6, x.desc); put(r, 3, 5, x.unit); put(r, 4, 7, x.q); put(r, cP, 8, x.pr);
+      put(r, cT, 9, x.q != null && x.pr != null ? x.q * x.pr : null, 'IF(OR(D' + r + '="",' + LP + r + '=""),"",D' + r + '*' + LP + r + ')');
+      put(r, cN, 5, x.note || null); heights[r] = Math.max(30, Math.ceil(String(x.desc || '').length / 62) * 17 + 8); r++; continue;
+    }
+    if (x.t === 'sub') { put(r, 1, 10, 'الاجمالى ( جنيه )'); boxRow(r, 2, cP, 10); merges.push('A' + r + ':' + LP + r); put(r, cT, 11, null, subStart < r ? 'SUM(' + LT + subStart + ':' + LT + (r - 1) + ')' : '0'); put(r, cN, 16, null); partSubs.push(LT + r); allSubs.push(LT + r); heights[r] = 24; r += 2; continue; }
+    if (x.t === 'ptot') { put(r, 1, 12, x.label); boxRow(r, 2, cP, 12); merges.push('A' + r + ':' + LP + r); put(r, cT, 13, null, partSubs.join('+') || '0'); put(r, cN, 16, null); partTots.push(LT + r); heights[r] = 24; r += 2; continue; }
+    if (x.t === 'sum') { put(r, 1, 10, x.label + ' ( جنيه )'); boxRow(r, 2, cP, 10); merges.push('A' + r + ':' + LP + r); put(r, cT, 11, null, allSubs[x.i] || '0'); put(r, cN, 16, null); sumRows.push(LT + r); heights[r] = 24; r++; continue; }
+    if (x.t === 'grand') { const gs = sumRows.length ? 'SUM(' + sumRows[0] + ':' + sumRows[sumRows.length - 1] + ')' : (partTots.length ? partTots : allSubs).join('+') || '0'; put(r, 1, 14, x.label || 'الاجمالى العام'); boxRow(r, 2, cP, 14); merges.push('A' + r + ':' + LP + r); put(r, cT, 15, null, x.hfa ? '(' + gs + ')/0.85' : gs); put(r, cN, 16, null); heights[r] = 28; r++; }
+  }
+  const cell = (rr, o) => {
+    const ref = col(o.c) + rr;
+    if (o.f) return '<c r="' + ref + '" s="' + o.st + '"><f>' + X(o.f) + '</f>' + (typeof o.v === 'number' ? '<v>' + o.v + '</v>' : '') + '</c>';
+    if (o.v == null || o.v === '') return '<c r="' + ref + '" s="' + o.st + '"/>';
+    if (typeof o.v === 'number') return '<c r="' + ref + '" s="' + o.st + '"><v>' + o.v + '</v></c>';
+    return '<c r="' + ref + '" s="' + o.st + '" t="inlineStr"><is><t xml:space="preserve">' + X(o.v) + '</t></is></c>';
+  };
+  const sd = [...rows.keys()].sort((a2, b2) => a2 - b2).map((rr) => { const cs = rows.get(rr).sort((a2, b2) => a2.c - b2.c).filter((o, i, ar) => !i || ar[i - 1].c !== o.c); return '<row r="' + rr + '"' + (heights[rr] ? ' ht="' + heights[rr] + '" customHeight="1"' : '') + '>' + cs.map((o) => cell(rr, o)).join('') + '</row>'; }).join('');
+  const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView rightToLeft="1" showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="6" customWidth="1"/><col min="2" max="2" width="62" customWidth="1"/><col min="3" max="3" width="10" customWidth="1"/><col min="4" max="4" width="15" customWidth="1"/>' + (W ? '<col min="5" max="5" width="10" customWidth="1"/><col min="6" max="6" width="12" customWidth="1"/><col min="7" max="7" width="17" customWidth="1"/><col min="8" max="8" width="26" customWidth="1"/>' : '<col min="5" max="5" width="12" customWidth="1"/><col min="6" max="6" width="17" customWidth="1"/><col min="7" max="7" width="26" customWidth="1"/>') + '</cols><sheetData>' + sd + '</sheetData>' + (merges.length ? '<mergeCells count="' + merges.length + '">' + merges.map((m) => '<mergeCell ref="' + m + '"/>').join('') + '</mergeCells>' : '') + '<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="8" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>';
+  const bd = '<border><left style="medium"><color auto="1"/></left><right style="medium"><color auto="1"/></right><top style="medium"><color auto="1"/></top><bottom style="medium"><color auto="1"/></bottom><diagonal/></border>';
+  const fill = (c) => '<fill><patternFill patternType="solid"><fgColor rgb="FF' + c + '"/><bgColor indexed="64"/></patternFill></fill>';
+  const xf = (font, fl, brd, h, fmt, wrap) => '<xf numFmtId="' + (fmt || 0) + '" fontId="' + font + '" fillId="' + fl + '" borderId="' + brd + '" applyFont="1" applyFill="1" applyBorder="1"' + (fmt ? ' applyNumberFormat="1"' : '') + ' applyAlignment="1"><alignment horizontal="' + h + '" vertical="center"' + (wrap ? ' wrapText="1"' : '') + (h === 'right' ? ' readingOrder="2"' : '') + '/></xf>';
+  const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.###"/><numFmt numFmtId="165" formatCode="#,##0"/><numFmt numFmtId="166" formatCode="#,##0"/></numFmts>'
+    + '<fonts count="7"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font><font><b/><u/><sz val="18"/><name val="Arial"/></font><font><b/><sz val="14"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="13"/><name val="Arial"/></font><font><b/><sz val="15"/><name val="Arial"/></font><font><b/><u/><sz val="13"/><name val="Arial"/></font></fonts>'
+    + '<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + fill('0F2747') + fill('FFEF3A') + fill('C9CCD1') + fill('FFE08A') + fill('BBB6A8') + '</fills>'
+    + '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' + bd + '</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    + '<cellXfs count="17">' + [
+      '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>', xf(2, 0, 0, 'center'), xf(3, 2, 1, 'right'), xf(1, 3, 1, 'center', 0, 1), xf(6, 4, 1, 'right'),
+      xf(1, 0, 1, 'center', 0, 1), xf(1, 0, 1, 'right', 0, 1), xf(1, 0, 1, 'center', 164), xf(1, 0, 1, 'center', 165), xf(1, 0, 1, 'center', 166),
+      xf(4, 4, 1, 'center'), xf(4, 4, 1, 'center', 166), xf(4, 5, 1, 'center'), xf(4, 5, 1, 'center', 166), xf(5, 6, 1, 'center'), xf(5, 6, 1, 'center', 166), xf(0, 0, 1, 'center')].join('') + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const blob = pjZip([
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets><sheet name="موازنة" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', styles], ['xl/worksheets/sheet1.xml', sheet]]);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'موازنة ' + PJ.cur.name + '.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return blob;
+}
+// ===== حفظ PDF: المتصفح نفسه بيرسم الجدول (العربي مظبوط) جوه صورة، والصفحات بتتقسم عند آخر صف كامل =====
+function pjPdfBytes(pages, W, H, mg) { // pages: [{jpg: Uint8Array, w, h}] — PDF بصفحات A3 فيها صور
+  const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+  const add = (x) => { const u = typeof x === 'string' ? enc.encode(x) : x; parts.push(u); len += u.length; };
+  const obj = (n, body) => { offs[n] = len; add(n + ' 0 obj\n'); body(); add('\nendobj\n'); };
+  add('%PDF-1.4\n');
+  const np = pages.length, kids = pages.map((_, i) => (3 + i * 3) + ' 0 R').join(' ');
+  obj(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => add('<< /Type /Pages /Kids [' + kids + '] /Count ' + np + ' >>'));
+  pages.forEach((pg, i) => {
+    const po = 3 + i * 3, im = po + 1, ct = po + 2;
+    const sw = W - 2 * mg, sh = pg.h * (sw / pg.w); // الصورة بعرض الصفحة جوه الهوامش
+    const cs = 'q ' + sw.toFixed(2) + ' 0 0 ' + sh.toFixed(2) + ' ' + mg + ' ' + (H - mg - sh).toFixed(2) + ' cm /Im0 Do Q';
+    obj(po, () => add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /XObject << /Im0 ' + im + ' 0 R >> >> /Contents ' + ct + ' 0 R >>'));
+    obj(im, () => { add('<< /Type /XObject /Subtype /Image /Width ' + pg.w + ' /Height ' + pg.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + pg.jpg.length + ' >>\nstream\n'); add(pg.jpg); add('\nendstream'); });
+    obj(ct, () => { add('<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream'); });
+  });
+  const xo = len, n = 3 + np * 3;
+  add('xref\n0 ' + n + '\n0000000000 65535 f \n'); for (let i = 1; i < n; i++) add(String(offs[i]).padStart(10, '0') + ' 00000 n \n');
+  add('trailer\n<< /Size ' + n + ' /Root 1 0 R >>\nstartxref\n' + xo + '\n%%EOF');
+  return new Blob(parts, { type: 'application/pdf' });
+}
+async function pjPdf() {
+  const pp = $('pjPaper'); if (!pp) return;
+  pjToast('جاري تجهيز ملف PDF…');
+  const PW = 1100, A3 = [841.89, 1190.55], MG = 24; // عرض الرسم بالبكسل + هوامش الصفحة بالنقطة
+  const css = PJ_FORM_CSS + '.pjpaper{max-width:none;width:' + PW + 'px;padding:0;margin:0;background:#fff}table.pjform th,table.pjform td{font-size:14.5px;padding:6px 8px}table.pjform td.d{font-size:13.5px}.pjtitle{font-size:22px}.pv{display:inline!important}*{font-family:Arial,Tahoma,"Segoe UI",sans-serif!important}';
+  const c = pp.cloneNode(true); c.querySelectorAll('.noexp,input,textarea,select').forEach((x) => x.remove());
+  // قياس أماكن الصفوف عشان الصفحة متقطعش صف
+  const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-20000px;top:0;width:' + PW + 'px;direction:rtl;background:#fff';
+  const st = document.createElement('style'); st.textContent = css.replace(/body\{[^}]*\}/, ''); host.append(st, c); document.body.appendChild(host);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const H = Math.ceil(c.getBoundingClientRect().height * 1.2) + 200; // مساحة زيادة، والفاضي في الآخر بيتشال
+  const xhtml = new XMLSerializer().serializeToString(c); host.remove();
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + PW + '" height="' + H + '"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" dir="rtl" style="background:#fff"><style>' + css.replace(/body\{[^}]*\}/, '').replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</style>' + xhtml + '</div></foreignObject></svg>';
+  const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  try { await img.decode(); } catch (e) { return alert('تعذّر تجهيز الـ PDF'); }
+  // أماكن القطع: سطور فاضية بين الجداول أو خطوط الحدود الأفقية (عشان الصفحة متقطعش صف)
+  const full = document.createElement('canvas'); full.width = PW; full.height = H; const fg = full.getContext('2d'); fg.fillStyle = '#fff'; fg.fillRect(0, 0, PW, H); fg.drawImage(img, 0, 0);
+  let data; try { data = fg.getImageData(0, 0, PW, H).data; } catch (e) { return alert('المتصفح ده مش بيسمح بحفظ PDF — استخدم «طباعة»'); }
+  const kind = new Uint8Array(H); let last = 0; // 1 = سطر أبيض، 2 = خط حد
+  for (let yy = 0; yy < H; yy++) { let dark = 0, ink = 0, n = 0; for (let x = 4; x < PW - 4; x++) { const i = (yy * PW + x) * 4, v = data[i] + data[i + 1] + data[i + 2]; n++; if (v < 200) dark++; if (v < 740) ink++; } if (!ink) kind[yy] = 1; else if (dark > n * 0.85) kind[yy] = 2; if (ink) last = yy; }
+  const HH = Math.min(H, last + 12);
+  const S = 2, pageH = Math.floor(PW * (A3[1] - 2 * MG) / (A3[0] - 2 * MG));
+  const pages = []; let y = 0;
+  while (y < HH - 2) {
+    let end = Math.min(HH, y + pageH);
+    if (end < HH) { let k = end; while (k > y + 200 && !kind[k]) k--; if (k > y + 200) end = kind[k] === 2 ? k + 2 : k; }
+    const cv = document.createElement('canvas'); cv.width = PW * S; cv.height = (end - y) * S; const g = cv.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, y, PW, end - y, 0, 0, cv.width, cv.height);
+    let url; try { url = cv.toDataURL('image/jpeg', 0.95); } catch (e) { return alert('المتصفح ده مش بيسمح بحفظ PDF — استخدم «طباعة»'); }
+    const bin = atob(url.split(',')[1]), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    pages.push({ jpg: u, w: cv.width, h: cv.height }); y = end;
+  }
+  const blob = pjPdfBytes(pages, A3[0], A3[1], MG);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'موازنة ' + PJ.cur.name + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+// طباعة: في نفس الصفحة (من غير نوافذ ولا iframe) — نسخة من الجزء المطلوب جوه حاوية بنفس id الشاشة عشان الألوان والتنسيق، وكل حاجة تانية بتستخبى
+function printEl(node, css, title) {
+  if (!node) return;
+  let host = node; while (host.parentElement && host.parentElement !== document.body) host = host.parentElement;
+  document.querySelectorAll('.prt-wrap').forEach((x) => x.remove());
+  const wrap = document.createElement('div'), hid = host.id;
+  wrap.className = (host.className || '') + ' prt-wrap'; if (hid) { host.id = hid + '__prt'; wrap.id = hid; }
+  const cl = node.cloneNode(true); cl.querySelectorAll('.noexp,button,select,input,textarea').forEach((x) => x.remove());
+  wrap.appendChild(cl); document.body.appendChild(wrap); document.body.classList.add('printing');
+  const st = document.createElement('style');
+  st.textContent = '@media screen{.prt-wrap{display:none!important}}@media print{body.printing>*:not(.prt-wrap){display:none!important}body.printing .prt-wrap{display:block!important;position:static!important;inset:auto!important;overflow:visible!important;height:auto!important;max-height:none!important;width:auto!important;transform:none!important;clip-path:none!important;background:#fff!important}body.printing .prt-wrap .pv{display:inline!important}body.printing .prt-wrap .tw{overflow:visible!important;max-height:none!important}body.printing{background:#fff!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' + (css || '');
+  document.head.appendChild(st);
+  const t0 = document.title; if (title) document.title = title;
+  let fin = false; const done = () => { if (fin) return; fin = true; wrap.remove(); if (hid) host.id = hid; st.remove(); document.body.classList.remove('printing'); document.title = t0; removeEventListener('afterprint', done); };
+  addEventListener('afterprint', done);
+  setTimeout(() => { try { window.print(); } catch (e) { alert('تعذّرت الطباعة'); } setTimeout(done, 1000); }, 120);
+}
+function pjPrint() {
+  const pp = $('pjPaper'); if (!pp) return;
+  printEl(pp, PJ_A3_CSS.replace('@media print{', '@media print{body.printing .prt-wrap .pjpaper{max-width:none;padding:0;margin:0}'), 'موازنة ' + (PJ.cur ? PJ.cur.name : ''));
+}
+
+
+
+sb.auth.getSession().then(({ data }) => { show(data.session); if (data.session) validSession(); });
+sb.auth.onAuthStateChange((_ev, session) => setTimeout(() => show(session), 0));
+// رجوع للتاب بعد فترة: نتأكد إن الجلسة متجددة
+document.addEventListener('visibilitychange', () => { if (!document.hidden) validSession().then((s) => { if (s) loadAdmin(s.user.id); }).catch(() => {}); });
+
+/* ===== حصر الكميات =====
+   مشروع ← لوح DWG ← كل لوحة بند (كشط، حفر، ...). السيرفر بيقرا اللوحة ويرجّع المجموعات (هاتش/خطوط/بلوكات)
+   والمستخدم بيختار اللي يتحسب، والاختيار بيتفتكر للبند ده بعد كده. */
+const QT = { list: [], cur: null, items: [], tab: 'sum' };
+const QT_ITEMS = ['كشط أسفلت', 'ازالة المخلفات', 'حفر', 'ردم', 'إحلال', 'أساس', 'طبقة تشريب MC', 'طبقة لاصقة RC', 'أسفلت رابط', 'أسفلت سطحي', 'طبانات', 'بردورة', 'انترلوك', 'تخطيط', 'عدايات'];
+const QT_MODES = { area: ['مساحة', 'م²'], volume: ['حجم (مساحة × سُمك)', 'م³'], section: ['حجم (قطاع × طول)', 'م³'], length: ['طول', 'م.ط'], paint: ['طول مدهون (خط متقطع)', 'م.ط'], count: ['عدد', 'عدد'], fill: ['ردم (Surface to Surface)', 'م³'], cut: ['حفر (Surface to Surface)', 'م³'] };
+// كل بند بيتحسب إزاي: البند بيحدد نوع الكمية، واللوحة بتحدد الحاجة اللي تتحسب
+const QT_RULES = [
+  [/طبان/, 'section'],
+  [/تخطيط|دهان|خطوط/, 'length', 'mark'],
+  [/عداي|عبار|عبّار/, 'count', 'closed'], // العدايات = عدد الغرف (الأشكال المقفولة على أطرافها)
+  [/ماسور/, 'count', 'open'],
+  [/غرف|غرفة|بلاع|منهول|عمود|أعمدة|اعمدة|شجر|عدد/, 'count', 'closed'],
+  [/بردور|حرف|سور|سياج|كانستين|نيوجيرسي|نيوجرسي|نيوجرسى|نبوجرسى|قدمة|دكة/, 'length'],
+  [/دبش|عش النحل|خرسانة|تطهير|تسوية|FDR|تكسير|ازالة|إزالة|سن ?\d|مطب|كيستون/i, 'area'],
+  [/كشط|تشريب|MC|RC|لاصق|رابط|سطحي|أسفلت|اسفلت|انترلوك|إنترلوك|بلاط|رصف|تسوية|زراعة/i, 'area'],
+];
+const QT_XK = /^[ABQVD]\|/; // مفاتيح إضافية في sel: B|حجم ردم السطح، A|معامل ردم الإحلال
+const QT_DIG = /حفر|إحلال|احلال/;
+// الحفر بكل أنواعه (عادي/متماسك/صخر/إحلال) والردم: الكمية من سطح الفرق زي Volume Dashboard في Civil 3D
+const QT_EW = /حفر|ردم|ترابي|تراب|مخلف|احلال|إحلال|قطع(?!.*(أسفلت|اسفلت|بلاط|بردور|خرسان|منشار))/;
+const qtEwMode = (item) => (/ردم/.test(item) ? 'fill' : 'cut');
+// الكلمة اللي في اسم سطح الفرق (Volume Surface) لكل بند
+const qtVolKw = (item) => (/صخر/.test(item) ? 'ROCK' : /متماسك|عادي|عاديه|عادية/.test(item) ? 'SOIL' : /احلال|إحلال/.test(item) ? 'REP' : /ردم/.test(item) ? 'FILL' : /حفر|قطع|ترابي|تراب/.test(item) ? 'CUT' : null);
+const qtVolName = (g) => String(g.name || (/«(.+)»/.exec(g.layer || '') || [])[1] || '').toUpperCase();
+function qtVolNamed(groups, kw) {
+  const re = new RegExp('(^|[^A-Z])' + kw + '(?![A-Z])');
+  return groups.filter((g) => g.kind === 'surface' && !g.src && g.exact !== false && re.test(qtVolName(g)) && g[kw === 'FILL' ? 'fill' : 'cut'] > 0.5);
+}
+// بند الأساس وحدته م³: مساحة الهاتش × سمك الطبقة. السمك من اسم البند لو مكتوب (زي «أساس 25 سم» أو «سمك 0.30 م»)
+const QT_BASE = /أساس|اساس|إساس|سن\s*6|base\s*course/i;
+function qtThick(item) {
+  const t = String(item).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.');
+  let m = /(\d+(?:\.\d+)?)\s*(سم|سنتي|cm)/i.exec(t); if (m) return +m[1] / 100;
+  m = /(?:سمك|بسمك|سُمك)\s*(\d+(?:\.\d+)?)\s*(م|متر|m)?(?![\d²³])/i.exec(t); if (m) { const v = +m[1]; return v > 2 ? v / 100 : v; }
+  return null;
+}
+// بند الردم من السطح بيضيف لوحده ردم الإحلال = مسطح الحفر × المعامل
+// البند الواحد ممكن يتحسب من كذا لوحة: كل لوحة صف، والبند = مجموع لوحه (بنفس الاسم والوحدة)
+const qtGKey = (x) => x.item.trim() + '|' + x.unit;
+function qtGroups() {
+  const m = new Map();
+  QT.items.forEach((x) => { const k = x.mode === 'formula' ? 'ƒ' + x.id : qtGKey(x); if (!m.has(k)) m.set(k, { key: k, item: x.item, unit: x.unit, mode: x.mode, rows: [] }); m.get(k).rows.push(x); });
+  return [...m.values()].map((g) => ({ ...g, qty: g.rows.reduce((s, x) => s + +x.qty, 0) }));
+}
+const qtGroupOf = (x) => qtGroups().find((g) => g.rows.includes(x));
+const qtBase = (x) => { const b = (x.sel || []).find((k) => /^B\|/.test(k)); return b ? +b.slice(2) : +x.qty; };
+function qtFillParts(x) {
+  const b = (x.sel || []).find((k) => /^B\|/.test(k)), a = (x.sel || []).find((k) => /^A\|/.test(k));
+  if (x.mode !== 'fill' || !a) return null;
+  // ردم الإحلال بيتضاف مرة واحدة بس على أول لوحة في البند
+  if (QT.items.find((y) => y.mode === 'fill' && qtGKey(y) === qtGKey(x)) !== x) return null;
+  const k = +a.slice(2), base = b ? +b.slice(2) : +x.qty;
+  const digs = QT.items.filter((y) => y.id !== x.id && y.mode === 'area' && QT_DIG.test(y.item) && !/ردم/.test(y.item));
+  return { base, k, digs, total: base + digs.reduce((s, y) => s + +y.qty * k, 0) };
+}
+const qtWarnOk = (w) => !/Civil 3D|سطح تاني|سطوح/.test(w);
+const QT_BG = /ASPHALT|MARKING|TITL|TEXT|DIM|FRAME|BORDER|DEFPOINTS/i;
+// مقارنات Surface to Surface كل واحدة في منطقة لوحدها (زي إحلال مناطق جامعة كيان): بنجمعهم كلهم من غير اختيار.
+// بنشيل اللي عمقه مستحيل (> 15 م = سطوح مالهاش علاقة ببعض) واللي متكرر، ولو أي اتنين راكبين على نفس المنطقة نرجع null
+function qtDisjoint(groups, em) {
+  const seen = new Set();
+  const c = groups.filter((g) => g.src === 's2s' && !g.rep && g[em] > 0.5 && g.area > 0 && g[em] / g.area < 15).filter((g) => { const k = Math.round(g[em]) + '|' + Math.round(g.area); if (seen.has(k)) return false; seen.add(k); return true; });
+  if (c.length < 2) return null;
+  const G = c.map((g) => (g.geom || []).find((t) => t && t.t === 'g'));
+  if (G.some((x) => !x || !x.z)) return null;
+  const cells = G.map((g) => { const o = []; for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) if (g.z[j * g.nx + i] != null) o.push([g.x0 + (i + 0.5) * g.cs, g.y0 + (j + 0.5) * g.cs]); return o; });
+  const on = (g, x, y) => { const i = Math.floor((x - g.x0) / g.cs), j = Math.floor((y - g.y0) / g.cs); return i >= 0 && j >= 0 && i < g.nx && j < g.ny && g.z[j * g.nx + i] != null; };
+  for (let a = 0; a < c.length; a++) for (let b = 0; b < c.length; b++) {
+    if (a === b || cells[a].length > cells[b].length || (cells[a].length === cells[b].length && a > b)) continue;
+    const n = cells[a].filter(([x, y]) => on(G[b], x, y)).length;
+    if (n > 0.25 * cells[a].length) return null; // حواف المناطق ممكن تلمس بعض في الشبكة
+  }
+  return c;
+}
+// أسماء السطوح واللايرات اللي في اللوحة (للفلتر)
+function qtNames(j) {
+  const S = new Set(); (j.groups || []).forEach((g) => { if (g.kind !== 'surface') return; if (g.baseName) S.add(g.baseName); if (g.compName) S.add(g.compName); if ((!g.src || g.src === 'tin') && g.name) S.add(g.name); });
+  const L = new Set(); ((j.inv && j.inv.layers) || []).forEach((l) => { if (l && l.name && (l.hatch || l.line || l.block)) L.add(l.name); });
+  (j.groups || []).forEach((g) => { if (g.kind !== 'surface' && g.layer) L.add(g.layer); });
+  return { s: [...S].sort(), l: [...L].sort() };
+}
+// فهم تعليمات اللوحة: مقارنة سطحين / مسطح سطح / لاير بعينه / استبعاد
+function qtIns(tx, j, item) {
+  const N = qtNames(j), low = (x) => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const t = low(tx), gs = j.groups || [];
+  const quoted = [...tx.matchAll(/«([^»]+)»/g)].map((m) => m[1].trim());
+  const found = (list) => { const o = []; list.slice().sort((a, b) => b.length - a.length).forEach((n) => { const ln = low(n); if (ln && t.includes(ln) && !o.some((x) => low(x).includes(ln))) o.push(n); }); return o; };
+  const sf = found(N.s), ly = found(N.l);
+  const miss = quoted.filter((q) => !N.s.some((n) => low(n) === low(q)) && !N.l.some((n) => low(n) === low(q)));
+  if (miss.length) return { err: 'ملقتش في اللوحة: ' + miss.map((x) => '«' + x + '»').join('، ') };
+  const ex = /متحسبش|ماتحسبش|متحسبهاش|من غير|ماعدا|ما عدا|استبعد|شيل|بدون/.test(t);
+  const isArea = /مسطح|مساحة|مساحه/.test(t);
+  const em = /ردم/.test(item) ? 'fill' : /ردم/.test(t) ? 'fill' : 'cut';
+  const pairs = gs.filter((g) => g.src === 's2s' || (g.kind === 'surface' && !g.src));
+  const surfOf = (nm) => { const n = low(nm), t0 = gs.find((g) => g.src === 'tin' && low(g.name) === n); if (t0) return t0; const v = pairs.find((g) => !g.src && low(g.name) === n); if (v) return v; return pairs.filter((g) => g.src === 's2s' && (low(g.baseName) === n || low(g.compName) === n)).sort((x, y) => y.area - x.area)[0]; };
+  const nameOf = (g) => (g.src ? g.layer : '«' + g.name + '»');
+  // مسطح سطح أو أكتر (A + B + C …): كل سطح بمساحته، ونشوف لو فيه سطوح راكبة على بعض
+  if (!ex && sf.length && (isArea || !QT_EW.test(item))) {
+    const sel = []; const miss2 = [];
+    sf.forEach((n) => { const g = surfOf(n); if (!g) miss2.push(n); else if (!sel.includes(g)) sel.push(g); });
+    if (miss2.length) return { err: 'السطح ' + miss2.map((x) => '«' + x + '»').join('، ') + ' مش داخل في أي مقارنة في اللوحة — مقدرش أعرف مسطحه' };
+    const r = { a: { mode: 'area', sel: sel.map(qtKey) }, msg: 'مسطح ' + sf.map((x) => '«' + x + '»').join(' + ') };
+    return qtOvWarn(r, sel, 'area', sf);
+  }
+  // حفر/ردم من مقارنة أو أكتر: سطحين = مقارنة واحدة، أكتر = سطح مشترك مع كل الباقيين
+  if (!ex && sf.length >= 2) {
+    const S = sf.map(low), hit2 = (g, h, o) => (low(g.baseName) === h && low(g.compName) === o) || (low(g.baseName) === o && low(g.compName) === h);
+    let sel = null, hub = null;
+    if (S.length === 2) { const g = pairs.find((g) => g.src === 's2s' && hit2(g, S[0], S[1])); if (!g) return { err: 'مفيش مقارنة في اللوحة بين «' + sf[0] + '» و«' + sf[1] + '»' }; sel = [g]; }
+    else {
+      for (let i = 0; i < S.length && !sel; i++) { const h = S[i], o = S.filter((_, k) => k !== i), gs2 = o.map((x) => pairs.find((g) => g.src === 's2s' && hit2(g, h, x))); if (gs2.every(Boolean)) { sel = gs2; hub = sf[i]; } }
+      if (!sel) return { err: 'السطوح دي مش كلها متقارنة بسطح واحد مشترك — اكتب كل مقارنة لوحدها، زي «قارن الفرمة بـ A و B و C»' };
+    }
+    const r = { a: { mode: em, sel: sel.map(qtKey), merge: sel.length > 1 }, msg: (em === 'fill' ? 'الردم' : 'الحفر') + ' من ' + (hub ? 'مقارنة «' + hub + '» بـ ' + sf.filter((x) => x !== hub).map((x) => '«' + x + '»').join(' + ') : 'مقارنة «' + sel[0].baseName + '» بـ «' + sel[0].compName + '»') };
+    return qtOvWarn(r, sel, em, sf);
+  }
+  if (!ex && sf.length === 1) {
+    const c = pairs.filter((g) => (!g.src && low(g.name) === low(sf[0])) || (g.src === 's2s' && (low(g.baseName) === low(sf[0]) || low(g.compName) === low(sf[0]))));
+    if (c.length === 1) return { a: { mode: em, sel: [qtKey(c[0])] }, msg: (em === 'fill' ? 'الردم' : 'الحفر') + ' من ' + c[0].layer };
+    return { err: 'السطح «' + sf[0] + '» داخل في أكتر من مقارنة — اكتب السطح التاني اللي يتقارن بيه' };
+  }
+  // لايرات: «خد لاير X بس» أو «متحسبش لاير X»
+  const mode0 = (au) => (au && au.mode) || (/بردور|طول|م\.?ط/.test(item + ' ' + t) ? 'length' : 'area');
+  if (ly.length && !ex) {
+    const sel = gs.filter((g) => g.kind !== 'surface' && ly.some((l) => low(l) === low(g.layer)));
+    const au = qtAuto(item, sel, null), md = mode0(au);
+    const a = { mode: md, sel: sel.filter((g) => (md === 'length' ? g.kind === 'line' : md === 'count' ? true : g.kind === 'hatch' || g.kind === 'line')).map(qtKey) };
+    return { a, msg: 'لاير ' + ly.map((x) => '«' + x + '»').join(' + ') + ' بس' };
+  }
+  if (ex && (ly.length || sf.length)) {
+    const bad = (g) => ly.some((l) => low(l) === low(g.layer)) || sf.some((n) => low(g.baseName) === low(n) || low(g.compName) === low(n) || low(g.name) === low(n));
+    const rest = gs.filter((g) => !bad(g));
+    let au = qtAuto(item, rest, null);
+    if (!au && !QT_EW.test(item)) { const md = mode0(null); const sel = rest.filter((g) => g.kind !== 'surface' && (md === 'length' ? g.kind === 'line' : g.kind === 'hatch' || g.kind === 'line')).map(qtKey); if (sel.length) au = { mode: md, sel }; }
+    if (!au) return { err: 'بعد الاستبعاد مقدرتش أحدد البند — قولي تاخد إيه بالظبط' };
+    return { a: au, msg: 'كل حاجة ماعدا ' + [...ly, ...sf].map((x) => '«' + x + '»').join(' و') };
+  }
+  return { err: 'مفهمتش التعليمات — اختار أسماء السطوح أو اللايرات من القايمة' };
+}
+// تنبيه لو السطوح/المقارنات اللي اخترتها راكبة على بعض (الجزء المشترك هيتحسب مرتين)
+function qtOverlap(gs) {
+  const G = gs.map((g) => (g.geom || []).find((t) => t && t.t === 'g'));
+  const cells = G.map((g) => { const o = []; if (g && g.z) for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) if (g.z[j * g.nx + i] != null) o.push([g.x0 + (i + 0.5) * g.cs, g.y0 + (j + 0.5) * g.cs]); return o; });
+  const on = (g, x, y) => { if (!g || !g.z) return false; const i = Math.floor((x - g.x0) / g.cs), j = Math.floor((y - g.y0) / g.cs); return i >= 0 && j >= 0 && i < g.nx && j < g.ny && g.z[j * g.nx + i] != null; };
+  const out = [];
+  for (let a = 0; a < gs.length; a++) for (let b = a + 1; b < gs.length; b++) {
+    const [s0, l0] = cells[a].length <= cells[b].length ? [a, b] : [b, a];
+    if (!cells[s0].length) continue;
+    const pct = cells[s0].filter(([x, y]) => on(G[l0], x, y)).length / cells[s0].length;
+    if (pct > 0.1) out.push({ a: gs[s0], b: gs[l0], pct });
+  }
+  // مساحة من غير تكرار (تقريبي من الشبكة)
+  let tot = 0, uni = 0;
+  gs.forEach((g, i) => { const cs2 = G[i] ? G[i].cs * G[i].cs : 0; cells[i].forEach(([x, y]) => { tot += cs2; if (!gs.slice(0, i).some((_, k) => on(G[k], x, y))) uni += cs2; }); });
+  return { pairs: out, ratio: tot ? uni / tot : 1 };
+}
+function qtOvWarn(r, sel, md, names) {
+  if (sel.length < 2) return r;
+  const o = qtOverlap(sel); if (!o.pairs.length) { r.ok = 'السطوح جنب بعض ومش راكبة على بعض ✓'; return r; }
+  const nm = (g) => (g.src === 's2s' ? (md === 'area' ? '«' + (names.find((n) => String(g.compName).toLowerCase() === n.toLowerCase()) || g.compName) + '»' : '«' + g.compName + '»') : '«' + (g.name || g.layer) + '»');
+  r.warn = o.pairs.map((p) => nm(p.a) + ' راكب على ' + nm(p.b) + ' في حوالي ' + Math.round(p.pct * 100) + '% منه — الجزء ده هيتحسب مرتين');
+  const sum = sel.reduce((t, g) => t + (md === 'area' ? g.area : g[md]), 0);
+  if (md === 'area') r.alt = 'لو شلنا التكرار المسطح ≈ ' + qtN(sum * o.ratio) + ' م² (بدل ' + qtN(sum) + ')';
+  return r;
+}
+function qtCivChain(groups) {
+  const near = (a, b) => Math.abs(a - b) <= Math.max(1, 0.005 * Math.abs(b));
+  const vols = groups.filter((g) => g.kind === 'surface' && !g.src && g.cut > 0), s2 = groups.filter((g) => g.src === 's2s' && !g.rep), out = [];
+  vols.forEach((v) => { const m = s2.filter((g) => !out.includes(g) && near(g.cut, v.cut) && near(g.fill, v.fill)); if (m.length) out.push(m[0]); });
+  return out.length === vols.length ? out : [];
+}
+
+// ===== اختيار العنصر من اسم اللاير (زي المهندس): «انترلوك 8 سم» = لاير «انترلوك 8 سم» أو «INTERLOCK 8CM» — مش أكبر هاتش =====
+const QT_LSYN = [[/interlock|inter lock|انتر لوك|انترلوك|إنترلوك/g, ' انترلوك '], [/asphalt|asph|اسفلت|أسفلت/g, ' اسفلت '], [/kerb|curb|بردوره|بردورة|بدروره|بدرورة/g, ' بردوره '], [/new ?je?r?s[ey]+y?|new ?gersy|نيوجيرسي|نيوجرسي|نيو جرسي/g, ' نيوجرسي '], [/geo ?textile|جيوتكستايل|جيو تكستايل|جيوتكستيل/g, ' جيوتكستايل '], [/geo ?grid|جيوجريد|جيو جريد/g, ' جيوجريد '], [/marking|تخطيط|دهان/g, ' تخطيط '], [/sub ?base|base ?course|\bsen\b|سن/g, ' سن '], [/concrete|خرسانه|خرسانة/g, ' خرسانه '], [/marble|رخام/g, ' رخام '], [/tiles?|بلاط/g, ' بلاط '], [/binder|رابطه|رابطة/g, ' رابطه '], [/wearing|سطحيه|سطحية/g, ' سطحيه '], [/milling|كشط|قشط/g, ' كشط '], [/clearing|grubbing|تطهير/g, ' تطهير '], [/culvert|بربخ|برابخ/g, ' بربخ '], [/rip ?rap|دبش|تدبيش/g, ' دبش '], [/manhole|غرف? تفتيش/g, ' تفتيش ']];
+const QT_GEN = new Set(['اعمال', 'توريد', 'تركيب', 'تشغيل', 'طبقه', 'طبقة', 'سمك', 'سم', 'cm', 'mm', 'مم', 'م', 'ls', 'hd', 'hatch', 'layer', 'ال', 'من', 'في', 'و', 'بند', 'كميه', 'حصر', 'لوحه', 'beige', 'بيج']);
+function qtWords(t) {
+  let x = ' ' + qtNorm(t).replace(/(\d)\s*(cm|سم|مم|mm)/g, '$1 ') + ' ';
+  QT_LSYN.forEach(([re, to]) => { x = x.replace(re, to); });
+  x = x.replace(/(\d)([^\d\s.])/g, '$1 $2').replace(/([^\d\s.])(\d)/g, '$1 $2');
+  return x.split(/[^\p{L}\p{N}.]+/u).map((w) => w.replace(/^(وال|بال|لل|ال)(?=..)/, '')).filter((w) => w && !QT_GEN.has(w));
+}
+function qtNameHits(item, gs) {
+  const iw = qtWords(item), inum = iw.filter((w) => /^\d/.test(w)), ik = iw.filter((w) => !/^\d/.test(w) && w.length >= 2);
+  if (!ik.length) return [];
+  const sc = gs.map((g) => {
+    const lw = qtWords(g.layer || g.name || ''); if (!lw.length) return 0;
+    const lnum = lw.filter((w) => /^\d/.test(w));
+    if (inum.length && lnum.length && !inum.some((n) => lnum.includes(n))) return 0; // «انترلوك 8 سم» مش لاير «6 سم»
+    const k = ik.filter((w) => lw.some((v) => v === w || (w.length >= 4 && v.length >= 4 && (v.includes(w) || w.includes(v))))).length;
+    return k ? k + (inum.length && inum.some((n) => lnum.includes(n)) ? 0.5 : 0) : 0;
+  });
+  const best = Math.max(0, ...sc); return best > 0 ? gs.filter((_, i) => sc[i] === best) : [];
+}
+// الرقم المكتوب في اللوحة للبند ده (إجمالي الانترلوك 8 سم = 11393.6 م2) → العناصر اللي مجموعها = الرقم ده
+let QT_TXT = [];
+function qtNoteHit(item, gs, val) {
+  const ik = qtWords(item).filter((w) => !/^\d/.test(w) && w.length >= 3), inum = qtWords(item).filter((w) => /^\d/.test(w)); if (!ik.length) return null;
+  const notes = [];
+  (QT_TXT || []).forEach((t) => { const tx = String(t && t.t || ''); if (!/[=:]/.test(tx)) return; const tw = qtWords(tx);
+    if (!ik.every((w) => tw.some((v) => v === w || (w.length >= 4 && v.includes(w))))) return;
+    if (inum.length && !inum.every((n) => tw.includes(n))) return;
+    const m = /-?\d[\d,]*(?:\.\d+)?/.exec(tx.split(/[=:]/).pop()); if (m) notes.push(+m[0].replace(/,/g, '')); });
+  if (!notes.length) return null;
+  const ok = (v) => notes.some((n) => Math.abs(v - n) <= Math.max(0.5, 0.001 * n));
+  const c = gs.filter((g) => val(g) > 0).slice(0, 40);
+  for (const g of c) if (ok(val(g))) return [g];
+  for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) if (ok(val(c[i]) + val(c[j]))) return [c[i], c[j]];
+  return null;
+}
+function qtAuto(item, groups, mem) {
+  const top = groups.filter((g) => !g.hid && !g.blk);
+  if (top.length < groups.length && !(mem && mem.sel && mem.sel.some((k) => k.includes('|@')))) { const r = qtAuto0(item, top, mem); if (r) return r; }
+  return qtAuto0(item, groups.filter((g) => !g.hid).length ? groups.filter((g) => !g.hid) : groups, mem);
+}
+// الهاتش ممكن يبقى متوزع على أكتر من لاير: ناخد كل الهاتشات اللي بنفس اللون على كل اللايرات (زي Select Similar في AutoCAD)
+function qtExpHatch(groups, sel) { const out = new Set(sel); groups.forEach((g) => { if (g.kind === 'hatch' && sel.includes(qtKey(g))) qtSameColor(groups, g).forEach((x) => out.add(qtKey(x))); }); return [...out]; }
+function qtSameColor(groups, h) { return groups.filter((g) => g.kind === 'hatch' && g.area > 0 && g.color === h.color && !g.hid && !!g.blk === !!h.blk); }
+function qtAuto0(item, groups, mem) {
+  const keys = new Set(groups.map(qtKey));
+  if (mem && mem.sel) mem = { ...mem, sel: mem.sel.filter((k) => !QT_XK.test(k)) };
+  // سطح Civil اسمه فيه نفس كلمة البند (زي «تطهير» و«مسطحات التطهير»): المسطح = مسطح السطح ده
+  if (!QT_EW.test(item)) {
+    const nw = (x) => String(x || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase().split(/[^\p{L}\p{N}]+/u).map((w) => w.replace(/^(وال|بال|لل|ال)/, '').replace(/(ات|ات)$/, '')).filter((w) => w.length >= 3 && !/^(مسطح|سطح|surface|اعمال|عمل|بند)$/.test(w));
+    const iw = nw(item); const tn = groups.filter((g) => g.src === 'tin' && g.area > 0 && nw(g.name).some((w) => iw.some((v) => v === w || (v.length >= 4 && (w.includes(v) || v.includes(w))))));
+    if (tn.length === 1) return { mode: 'area', sel: [qtKey(tn[0])] };
+  }
+  // التسويات: لو مفيش هاتش واللوحة فيها سطوح — المسطح = مساحة سطح الفرق (أو أكبر مقارنة)
+  if (/تسوي/.test(item) && !groups.some((g) => g.kind === 'hatch' && g.area > 0)) { const sv = groups.filter((g) => g.kind === 'surface' && g.src !== 'table' && g.area > 0).sort((a, b) => (!a.src) - (!b.src) || b.area - a.area); const v = sv.find((g) => !g.src) || sv[0]; if (v) return { mode: 'area', sel: [qtKey(v)] }; }
+  // خرسانة الميول (أو أي خرسانة بين سطحين زي TOP و DATUM): الحجم بين السطحين — من غير الأرض الطبيعية (أكبر سطح)
+  // لو اللوحة فيها Sample Lines الرقم بطريقة المقاطع زي جدول Civil
+  if (/خرسان/.test(item) && /ميول|ميل/.test(item)) {
+    const big = groups.filter((g) => g.src === 'tin').sort((a, b) => b.area - a.area)[0], bn = big && big.name;
+    const c = groups.filter((g) => g.src === 's2s' && g.cut + g.fill > 0.5 && !(bn && (g.baseName === bn || g.compName === bn)) && !/NGL|EG\b|EXIST|طبيع/i.test((g.baseName || '') + ' ' + (g.compName || '')));
+    const b = c.sort((x, y) => (y.cut + y.fill) - (x.cut + x.fill))[0];
+    if (b) return { mode: b.cut >= b.fill ? 'cut' : 'fill', sel: [qtKey(b)] };
+  }
+  // البردورة: كل خطوط اللوحة على كل اللايرات (البردورة ممكن تبقى متوزعة على أكتر من لاير)
+  if (/بردور|بدرور/.test(item)) { const ln = groups.filter((g) => g.kind === 'line' && !QT_BG.test(g.layer) && g.length > 0); const nm = qtNameHits(item, ln.concat(groups.filter((g) => g.kind === 'line' && g.length > 0 && /curb|kerb/i.test(g.layer)))); if (nm.length) return { mode: 'length', sel: [...new Set(nm.map(qtKey))], how: 'name' }; if (ln.length === 1) return { mode: 'length', sel: ln.map(qtKey) }; if (ln.length) { const nl = qtNoteHit(item, ln, (g) => g.length); if (nl) return { mode: 'length', sel: nl.map(qtKey), how: 'note' }; return null; } }
+  if (QT_EW.test(item)) {
+    // الحفر والردم: Surface to Surface بس (مقارنة سطحين بأسمائهم من Civil)
+    const em = qtEwMode(item), s2 = groups.filter((g) => g.src === 's2s' && g[em] > 0);
+    // سطوح الفرق في Civil متسمّية باسم البند: CUT حفر · FILL ردم · ROCK صخري · SOIL متماسكة · REP إحلال — لو أكتر من واحد بنجمعهم
+    const kw = qtVolKw(item), vn = kw && qtVolNamed(groups, kw);
+    if (vn && vn.length) { const m = kw === 'FILL' ? 'fill' : 'cut'; return vn.length > 1 ? { mode: m, sel: vn.map(qtKey), merge: true } : { mode: m, sel: [qtKey(vn[0])] }; }
+    // جدول Cut/Fill من Civil في اللوحة: الكمية = اللي Civil مطلّعه (سطر الجدول اللي اسمه زي البند، وإلا إجمالي الجدول)
+    if (!/احلال|إحلال|مخلف/.test(item)) {
+      const T = groups.filter((g) => g.src === 'table' && g[em] > 0);
+      if (T.length) {
+        const tot = T.find((g) => /^إجمالي جدول/.test(g.layer)), parts = T.filter((g) => g !== tot);
+        const tw = qtNorm(item).replace(/حفر|ردم|قطع|اعمال|في|تربه|ارض|كميه|كمية|سطحيه|سطحية/g, ' ').split(/\s+/).filter((w) => w.length >= 3);
+        const sc = parts.map((g) => { const nm = qtNorm(g.layer.replace(/\(جدول Civil\)/, '')); return tw.filter((w) => nm.includes(w)).length; }), best = Math.max(0, ...sc);
+        const pm = best > 0 ? parts.filter((_, i) => sc[i] === best) : [];
+        if (pm.length === 1) return { mode: em, sel: [qtKey(pm[0])], how: 'table' };
+        if (tot) return { mode: em, sel: [qtKey(tot)], how: 'table' };
+        if (parts.length) return { mode: em, sel: parts.map(qtKey), merge: true, how: 'table' };
+      }
+    }
+    // المخلفات: الأرض قبل وبعد الإزالة — أكبر قطع
+    if (/مخلف/.test(item) && s2.length) { const b = s2.slice().sort((x, y) => y.cut - x.cut)[0]; return { mode: 'cut', sel: [qtKey(b)] }; }
+    // اسم البند فيه اسم سطح (زي «حفر عادية» وسطح اسمه «عادية»، أو «صخر» و ROCK)
+    const words = qtNorm(item).replace(/حفر|ردم|قطع|اعمال|في|تربه|ارض/g, ' ').split(/\s+/).filter((w) => w.length >= 3);
+    const hit = (g) => { const nm = qtNorm((g.baseName || '') + ' ' + (g.compName || '')); return words.some((w) => nm.includes(w) || (/صخر/.test(w) && /rock/.test(nm))); };
+    const rp = s2.filter((g) => g.rep);
+    if (rp.length === 1) return { mode: em, sel: [qtKey(rp[0])] }; // لوحة فيها إحلال: الحفر/الردم = الأساسي + الإحلال
+    const dj = qtDisjoint(groups, em); if (dj) return { mode: em, sel: dj.map(qtKey), merge: true };
+    // لو Civil محفوظ فيه سطوح فرق (محسوبة من نفس المثلثات): هي الرقم الأدق — القطع = مجموعهم، والردم = سطح الفرق اللي فيه الردم
+    const vols = (kw === 'CUT' || kw === 'FILL') ? groups.filter((g) => g.kind === 'surface' && !g.src && g.exact !== false) : [];
+    if (em === 'cut') { const vc = vols.filter((g) => g.cut > 0.5); if (vc.length > 1) return { mode: 'cut', sel: vc.map(qtKey), merge: true }; if (vc.length === 1) return { mode: 'cut', sel: [qtKey(vc[0])] }; }
+    if (em === 'fill') { const vf = vols.filter((g) => g.fill > 0.5).sort((x, y) => y.fill - x.fill)[0]; if (vf) return { mode: 'fill', sel: [qtKey(vf)] }; }
+    if (mem && mem.mode === em && mem.sel && mem.sel.length && mem.sel.every((k) => keys.has(k))) return { mode: em, sel: mem.sel.slice(), how: 'mem' };
+    const named = s2.filter(hit);
+    if (named.length === 1) return { mode: em, sel: [qtKey(named[0])] };
+    // لو فيه جدول Cut/Fill من Civil: نختار المقارنة اللي حسابها مطابق له (الرقم نفسه من حسابنا)
+    const tb = groups.filter((g) => g.src === 'table' && g[em] > 0);
+    const near = (a, b) => Math.abs(a - b) <= Math.max(1, 0.005 * b);
+    const mt = s2.filter((g) => tb.some((t) => near(g.cut, t.cut) && near(g.fill, t.fill)));
+    if (mt.length === 1) return { mode: em, sel: [qtKey(mt[0])] };
+    if (s2.length === 1) return { mode: em, sel: [qtKey(s2[0])] };
+    return null;   // أكتر من اختيار Surface to Surface: المستخدم يحدد الأرض الطبيعية والتصميم
+  }
+  if (QT_BASE.test(item)) {   // أساس: دايماً حجم = مساحة الهاتش × السمك
+    const th0 = qtThick(item) || (mem && mem.thickness ? +mem.thickness : null);
+    if (mem && mem.sel && mem.sel.length && mem.sel.every((k) => keys.has(k))) return { mode: 'volume', sel: qtExpHatch(groups, mem.sel), th: th0, how: 'mem' };
+    const hb = groups.filter((g) => g.kind === 'hatch' && g.area > 0 && !g.blk && !g.hid).sort((a, b) => b.area - a.area);
+    const bn = qtNameHits(item, groups.filter((g) => g.kind === 'hatch' && g.area > 0)); if (bn.length) return { mode: 'volume', sel: bn.map(qtKey), th: th0, how: 'name' };
+    const h0 = hb[0] || groups.filter((g) => g.kind === 'hatch' && g.area > 0).sort((a, b) => b.area - a.area)[0];
+    return h0 ? { mode: 'volume', sel: qtSameColor(groups, h0).map(qtKey), th: th0 } : { mode: 'volume', sel: [], th: th0 };
+  }
+  if (mem && mem.sel && mem.sel.length && mem.sel.every((k) => keys.has(k))) return { mode: mem.mode, sel: (mem.mode === 'area' || mem.mode === 'volume') ? qtExpHatch(groups, mem.sel) : mem.sel.slice(), th: mem.thickness ? +mem.thickness : null, how: 'mem', only: mem.mode === 'count' ? ((QT_RULES.find(([re]) => re.test(item)) || [])[2] || null) : null };
+  const rule = QT_RULES.find(([re]) => re.test(item)) || [null, null];
+  const [, rmode, hint] = rule;
+  const hs = groups.filter((g) => g.kind === 'hatch' && g.area > 0).sort((a, b) => b.area - a.area);
+  const ls = groups.filter((g) => g.kind === 'line' && g.length > 0);
+  const fg = ls.filter((g) => !QT_BG.test(g.layer)).sort((a, b) => b.length - a.length);
+  const bs = groups.filter((g) => g.kind === 'block' && !QT_BG.test(g.layer)).sort((a, b) => b.n - a.n);
+  const th = mem && mem.thickness ? +mem.thickness : null;
+  // 1) اسم اللاير زي اسم البند  2) الرقم المكتوب في اللوحة للبند  3) لو فيه اختيار واحد بس — غير كده مفيش تخمين
+  {
+    const ah = qtNameHits(item, hs), al = qtNameHits(item, fg), ab = qtNameHits(item, bs);
+    const wantA = !rmode || rmode === 'area' || rmode === 'volume' || rmode === 'section', wantL = !rmode || rmode === 'length' || rmode === 'paint', wantC = !rmode || rmode === 'count';
+    if (wantA && ah.length && rmode !== 'section') return { mode: th && mem && mem.mode === 'volume' ? 'volume' : 'area', sel: ah.map(qtKey), th, how: 'name' };
+    if (wantL && al.length && hint !== 'mark') return { mode: 'length', sel: al.map(qtKey), how: 'name' };
+    if (wantC && ab.length) return { mode: 'count', sel: ab.map(qtKey), how: 'name' };
+    if (wantA && rmode !== 'section') { const nh = qtNoteHit(item, hs, (g) => g.area); if (nh) return { mode: 'area', sel: nh.map(qtKey), th, how: 'note' }; }
+    if (wantL) { const nl = qtNoteHit(item, fg, (g) => g.length); if (nl) return { mode: 'length', sel: nl.map(qtKey), how: 'note' }; }
+    const layersA = new Set(hs.filter((g) => !g.blk).map((g) => g.layer + '|' + g.color));
+    if (wantA && !rmode && layersA.size > 1) return null; // كذا هاتش ومفيش ولا واحد اسمه زي البند — منخمنش
+  }
+  const mode0 = rmode || (hs.length && hs[0].area > 20 ? 'area' : fg.length ? 'length' : bs.length ? 'count' : 'area');
+  if (mode0 === 'area') { if (hs.length) return { mode: th && mem.mode === 'volume' ? 'volume' : 'area', sel: qtSameColor(groups, hs[0]).map(qtKey), th }; const cl = fg.find((g) => g.area > 0); return cl ? { mode: 'area', sel: [qtKey(cl)], th } : null; }
+  if (mode0 === 'section') { const h = hs[0], l = fg[0]; return h && l ? { mode: 'section', sel: [qtKey(h), qtKey(l)] } : null; }
+  if (mode0 === 'length') {
+    if (hint === 'mark') { const mk = ls.filter((g) => /MARK|تخطيط/i.test(g.layer) || (g.lt || []).some((x) => x !== 'CONTINUOUS')).sort((a, b) => b.length - a.length)[0]; if (mk) return { mode: 'length', sel: [qtKey(mk)] }; }
+    return fg[0] ? { mode: 'length', sel: [qtKey(fg[0])] } : null;
+  }
+  if (mode0 === 'count') {
+    if (bs.length) return { mode: 'count', sel: [qtKey(bs[0])] };
+    const want = (g) => g.items.filter((it) => (hint === 'closed' ? it.closed : !it.closed)).length;
+    const c = fg.filter((g) => want(g) > 0).sort((a, b) => want(b) - want(a))[0];
+    return c ? { mode: 'count', sel: [qtKey(c)], only: hint } : null;
+  }
+  return null;
+}
+// جدول Cut/Fill Summary اللي Civil 3D بيطلّعه من Volume Dashboard (أو Volumes report) جوه اللوحة:
+// كل سطر فيه (اسم سطح الفرق، المساحة، Cut، Fill، Net) + سطر Totals — دي نفس أرقام Civil بالظبط
+// الإحلال: لو فيه سطح «قاع إحلال» (Replacement/إحلال) — الإحلال = حفر لحد قاعه − حفر لحد التصميم،
+// وبيتزود مرة على الحفر ومرة على الردم (بيتشال تراب ويتحط مكانه مادة إحلال)
+const QT_REPL = /replac|احلال|إحلال/i, QT_DSGN = /ferma|فرم|design|تصميم|finish|\bfg\b|final/i;
+function qtRep(d) {
+  if (!d || d._rep || !Array.isArray(d.groups)) return; d._rep = 1;
+  if (d.groups.some((g) => g.rep)) return; // اتضاف قبل كده (تفاصيل محفوظة)
+  const s2 = d.groups.filter((g) => g.src === 's2s' && g.baseName && g.compName);
+  const add = [];
+  s2.filter((g) => QT_REPL.test(g.compName) && !QT_REPL.test(g.baseName)).forEach((pR) => {
+    const cands = s2.filter((g) => g.baseName === pR.baseName && g !== pR && !QT_REPL.test(g.compName));
+    if (!cands.length) return;
+    const pD = cands.find((g) => QT_DSGN.test(g.compName)) || cands.sort((a, b) => (b.area || 0) - (a.area || 0))[0];
+    const rep = Math.max(0, (pR.cut || 0) - (pD.cut || 0));
+    add.push({ kind: 'surface', src: 's2s', rep: { rep, cutD: pD.cut || 0, fillD: pD.fill || 0, cutR: pR.cut || 0, base: pR.baseName, dsgn: pD.compName, repl: pR.compName },
+      layer: '«' + pR.baseName + '» ← «' + pD.compName + '» + إحلال «' + pR.compName + '»', baseName: pR.baseName, compName: pD.compName,
+      cut: (pD.cut || 0) + rep, fill: (pD.fill || 0) + rep, area: pD.area, n: pD.n, hex: '#a855f7', color: 0, geom: pD.geom || [], items: [], exact: true, length: 0 });
+  });
+  if (add.length) d.groups.unshift(...add);
+}
+function qtCF(d) {
+  qtRep(d);
+  if (!d || d._cf || !d.inv || !Array.isArray(d.inv.texts)) return d; d._cf = 1;
+  const T = d.inv.texts.filter((t) => t && typeof t.t === 'string' && t.at);
+  const num = (t) => { const m = /-?[\d,]*\.?\d+/.exec(String(t).replace(/,/g, '')); return m ? +m[0] : null; };
+  const isH = (t, re) => re.test(String(t.t).trim());
+  const heads = T.filter((t) => isH(t, /^name$/i));
+  const out = [];
+  heads.forEach((hn, hi) => {
