@@ -1,0 +1,655 @@
+  const done = () => {
+    v.classList.add('hidden'); document.body.classList.remove('viewing');
+    const old = $('vFrame'), f = document.createElement('iframe');
+    f.id = 'vFrame'; f.allow = old.allow; old.replaceWith(f);
+  };
+  if (RM || i == null) return done();
+  document.body.classList.remove('viewing');
+  v.animate([{ clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 }, { clipPath: cardClip(i), opacity: .4 }],
+    { duration: 450, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }).onfinish = (e) => { done(); e.target.cancel(); };
+}
+APPS.forEach((x, i) => (x.a.onclick = (e) => { e.preventDefault(); openApp(i); }));
+$('vBack').onclick = () => { if (history.state && history.state.app != null) history.back(); else closeApp(); };
+// زرار الرجوع في الموبايل بيقفل النظام ويرجعك للبوابة
+addEventListener('popstate', (e) => { if (!(e.state && e.state.app != null)) closeApp(); else openApp(e.state.app, true); });
+
+/* ===== محرك المعادلات ===== */
+/* محرك معادلات بسيط (SUM, ROUND*, XLOOKUP, IF...) لتحليل الأسعار */
+function PAEngine(sheets) {
+  class XErr { constructor(c) { this.c = c; } }
+  const E = (c) => new XErr(c);
+  const byName = {}; const cells = sheets.map((s, si) => {
+    const m = new Map();
+    const put = (r, c, raw, f) => m.set(r * 1000 + c, { raw, f: f || null });
+    s.rows.forEach((row) => row[1].forEach((cl) => put(cl[4], cl[5], cl[0], cl[6])));
+    (s.x || []).forEach((x) => put(x[0], x[1], x[2], x[3]));
+    byName[s.name] = si; byName[s.name.trim()] = si; return m;
+  });
+  const colNum = (L) => { let n = 0; for (const ch of L) n = n * 26 + ch.charCodeAt(0) - 64; return n; };
+  const OV = sheets.map(() => new Map());
+  let memo = new Map(), busy = new Set();
+  const tokRe = /\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+)|("(?:[^"]|"")*")|((?:'(?:[^']|'')+'|[A-Za-z_؀-ۿ][\w.؀-ۿ]*)!)?(\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?)|(#REF!|#N\/A|#VALUE!|#DIV\/0!)|([A-Za-z_][\w.]*)(?=\()|(TRUE|FALSE)|(<>|<=|>=|[-+*\/^&=<>%(),:]))/gy;
+  const parseCache = new Map();
+  function tokenize(f) {
+    const t = []; tokRe.lastIndex = 0; let m;
+    while (tokRe.lastIndex < f.length && (m = tokRe.exec(f))) {
+      if (m[1] !== undefined) t.push({ k: 'n', v: parseFloat(m[1]) });
+      else if (m[2] !== undefined) t.push({ k: 's', v: m[2].slice(1, -1).replace(/""/g, '"') });
+      else if (m[4] !== undefined) t.push({ k: 'ref', sh: m[3] ? m[3].slice(0, -1).replace(/^'|'$/g, '').replace(/''/g, "'") : null, a: m[4].replace(/\$/g, '') });
+      else if (m[5] !== undefined) t.push({ k: 'e', v: m[5] });
+      else if (m[6] !== undefined) t.push({ k: 'f', v: m[6].toUpperCase() });
+      else if (m[7] !== undefined) t.push({ k: 'b', v: m[7] === 'TRUE' });
+      else t.push({ k: 'o', v: m[8] });
+    }
+    if (tokRe.lastIndex < f.replace(/\s+$/, '').length) throw new Error('tok ' + f);
+    return t;
+  }
+  function parse(f) {
+    if (parseCache.has(f)) return parseCache.get(f);
+    const t = tokenize(f); let i = 0;
+    const peek = () => t[i], next = () => t[i++];
+    const isO = (v) => t[i] && t[i].k === 'o' && t[i].v === v;
+    function cmp() { let l = cat(); while (t[i] && t[i].k === 'o' && ['=', '<>', '<', '>', '<=', '>='].includes(t[i].v)) { const o = next().v; l = { t: 'b', o, l, r: cat() }; } return l; }
+    function cat() { let l = add(); while (isO('&')) { next(); l = { t: 'b', o: '&', l, r: add() }; } return l; }
+    function add() { let l = mul(); while (isO('+') || isO('-')) { const o = next().v; l = { t: 'b', o, l, r: mul() }; } return l; }
+    function mul() { let l = pow(); while (isO('*') || isO('/')) { const o = next().v; l = { t: 'b', o, l, r: pow() }; } return l; }
+    function pow() { let l = un(); while (isO('^')) { next(); l = { t: 'b', o: '^', l, r: un() }; } return l; }
+    function un() { if (isO('-')) { next(); return { t: 'u', o: '-', x: un() }; } if (isO('+')) { next(); return un(); } return post(); }
+    function post() { let x = prim(); while (isO('%')) { next(); x = { t: 'b', o: '/', l: x, r: { t: 'n', v: 100 } }; } return x; }
+    function prim() {
+      const k = next(); if (!k) throw new Error('eof');
+      if (k.k === 'n') return { t: 'n', v: k.v }; if (k.k === 's') return { t: 's', v: k.v }; if (k.k === 'b') return { t: 'bo', v: k.v };
+      if (k.k === 'e') return { t: 'e', v: k.v };
+      if (k.k === 'ref') return { t: 'ref', sh: k.sh, a: k.a };
+      if (k.k === 'f') { next(); const args = []; if (!isO(')')) { for (;;) { if (isO(',') || isO(')')) args.push({ t: 'empty' }); else args.push(cmp()); if (isO(',')) { next(); continue; } break; } } if (!isO(')')) throw new Error('paren'); next(); return { t: 'f', n: k.v, a: args }; }
+      if (k.k === 'o' && k.v === '(') { const x = cmp(); if (!isO(')')) throw new Error('paren'); next(); return x; }
+      throw new Error('unexpected ' + JSON.stringify(k));
+    }
+    const ast = cmp(); if (i < t.length) throw new Error('trailing'); parseCache.set(f, ast); return ast;
+  }
+  const num = (v) => { if (v instanceof XErr) return v; if (v === null || v === '' || v === undefined) return 0; if (typeof v === 'boolean') return v ? 1 : 0; if (typeof v === 'number') return v; const n = Number(String(v).replace(/,/g, '')); return isNaN(n) ? E('#VALUE!') : n; };
+  const rnd = (x, d, mode) => { const p = Math.pow(10, d), a = Math.abs(x) * p, s = x < 0 ? -1 : 1; let r; if (mode === 'up') r = Math.ceil(a - 1e-9); else if (mode === 'down') r = Math.floor(a + 1e-9); else r = Math.floor(a + 0.5 + 1e-9); return s * r / p; };
+  function cellVal(si, r, c) {
+    const key = si * 1e9 + r * 1000 + c;
+    if (memo.has(key)) return memo.get(key);
+    const ov = OV[si].get(r * 1000 + c);
+    if (ov !== undefined) {
+      if (ov && typeof ov === 'object' && ov.uf !== undefined) {
+        if (busy.has(key)) return E('#CIRC!');
+        busy.add(key); let v; try { v = ev(parse(ov.uf), si); if (v && v.range) v = v.rows[0][0]; } catch (x) { v = E('#NAME?'); }
+        busy.delete(key); memo.set(key, v); return v;
+      }
+      return ov;
+    }
+    const ce = cells[si].get(r * 1000 + c); if (!ce) return null;
+    if (!ce.f) { return ce.raw === '' ? null : ce.raw; }
+    if (busy.has(key)) return E('#CIRC!');
+    busy.add(key); let v;
+    try { v = ev(parse(ce.f), si); if (v && v.range) v = v.rows[0][0]; } catch (x) { v = E('#NAME?'); }
+    busy.delete(key); memo.set(key, v); return v;
+  }
+  function addr(a) { const m = /^([A-Za-z]+)(\d+)$/.exec(a); return [parseInt(m[2]), colNum(m[1].toUpperCase())]; }
+  function ev(n, si) {
+    switch (n.t) {
+      case 'n': case 's': case 'bo': return n.v;
+      case 'e': return E(n.v);
+      case 'empty': return null;
+      case 'ref': {
+        let s = si; if (n.sh) { s = byName[n.sh]; if (s === undefined) s = byName[n.sh.trim()]; if (s === undefined) return E('#REF!'); }
+        if (n.a.includes(':')) { const [a, b] = n.a.split(':'), [r1, c1] = addr(a), [r2, c2] = addr(b), rows = [];
+          for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); r++) { const row = []; for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++) row.push(cellVal(s, r, c)); rows.push(row); }
+          return { range: true, rows }; }
+        const [r, c] = addr(n.a); return cellVal(s, r, c);
+      }
+      case 'u': { const x = num(ev(n.x, si)); return x instanceof XErr ? x : -x; }
+      case 'b': {
+        let l = ev(n.l, si), r = ev(n.r, si); if (l && l.range) l = l.rows[0][0]; if (r && r.range) r = r.rows[0][0];
+        if (l instanceof XErr) return l; if (r instanceof XErr) return r;
+        if (n.o === '&') return String(l == null ? '' : l) + String(r == null ? '' : r);
+        if (['=', '<>', '<', '>', '<=', '>='].includes(n.o)) {
+          const a = l == null ? (typeof r === 'string' ? '' : 0) : l, b = r == null ? (typeof a === 'string' ? '' : 0) : r;
+          switch (n.o) { case '=': return a === b; case '<>': return a !== b; case '<': return a < b; case '>': return a > b; case '<=': return a <= b; default: return a >= b; }
+        }
+        const x = num(l), y = num(r); if (x instanceof XErr) return x; if (y instanceof XErr) return y;
+        switch (n.o) { case '+': return x + y; case '-': return x - y; case '*': return x * y; case '/': return y === 0 ? E('#DIV/0!') : x / y; case '^': return Math.pow(x, y); }
+        return E('#VALUE!');
+      }
+      case 'f': return fn(n, si);
+    }
+    return E('#VALUE!');
+  }
+  function flat(args, si) { const out = []; for (const a of args) { const v = ev(a, si); if (v && v.range) v.rows.forEach((r) => r.forEach((x) => out.push({ x, rg: true }))); else out.push({ x: v, rg: false }); } return out; }
+  function fn(n, si) {
+    const name = n.name || n.n;
+    switch (name) {
+      case 'SUM': case 'MIN': case 'MAX': case 'AVERAGE': {
+        const vals = []; for (const { x, rg } of flat(n.a, si)) { if (x instanceof XErr) return x; if (typeof x === 'number') vals.push(x); else if (!rg && x != null && typeof x !== 'boolean') { const q = num(x); if (q instanceof XErr) return q; vals.push(q); } else if (!rg && typeof x === 'boolean') vals.push(x ? 1 : 0); }
+        if (name === 'SUM') return vals.reduce((a, b) => a + b, 0);
+        if (!vals.length) return name === 'AVERAGE' ? E('#DIV/0!') : 0;
+        return name === 'MIN' ? Math.min(...vals) : name === 'MAX' ? Math.max(...vals) : vals.reduce((a, b) => a + b, 0) / vals.length;
+      }
+      case 'ROUND': case 'ROUNDUP': case 'ROUNDDOWN': {
+        const x = num(ev(n.a[0], si)), d = n.a[1] ? num(ev(n.a[1], si)) : 0; if (x instanceof XErr) return x; if (d instanceof XErr) return d;
+        return rnd(x, d, name === 'ROUNDUP' ? 'up' : name === 'ROUNDDOWN' ? 'down' : 'r');
+      }
+      case 'ABS': { const x = num(ev(n.a[0], si)); return x instanceof XErr ? x : Math.abs(x); }
+      case 'IF': { const c = ev(n.a[0], si); if (c instanceof XErr) return c; const t = c === true || (typeof c === 'number' && c !== 0); return t ? (n.a[1] ? ev(n.a[1], si) : true) : (n.a[2] ? ev(n.a[2], si) : false); }
+      case 'IFERROR': { const v = ev(n.a[0], si); return v instanceof XErr ? ev(n.a[1], si) : v; }
+      case 'XLOOKUP': {
+        const k = ev(n.a[0], si), L = ev(n.a[1], si), R = ev(n.a[2], si); if (k instanceof XErr) return k;
+        const lv = L.range ? L.rows.flat() : [L], rv = R.range ? R.rows : [[R]];
+        const col = L.range && L.rows.length > 1 && L.rows[0].length === 1;
+        for (let i = 0; i < lv.length; i++) { const x = lv[i]; if (x != null && (x === k || String(x).trim() === String(k).trim() || (typeof x === 'number' && num(k) === x))) { return col ? rv[i][0] : (rv.length === 1 ? rv[0][i] : rv[i][0]); } }
+        return n.a[3] ? ev(n.a[3], si) : E('#N/A');
+      }
+    }
+    return E('#NAME?');
+  }
+  function fmt(v, nf, nd) {
+    if (v instanceof XErr) return v.c; if (v == null || v === '') return ''; if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE'; if (typeof v === 'string') return v;
+    nf = nf || 'General';
+    const grp = (x, d, th) => { const s = Math.abs(x).toFixed(d), [i, f] = s.split('.'); const ii = th ? i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : i; return (x < 0 && Number(s) !== 0 ? '-' : '') + ii + (f ? '.' + f : ''); };
+    if (nf.includes('%')) { const m = /0\.(0+)%/.exec(nf); return grp(v * 100, m ? m[1].length : 0, false) + '%'; }
+    if (nf === 'General' || nf === '@') {
+      if (nd && v !== 0) { const id = Math.max(1, Math.floor(Math.log10(Math.abs(v))) + 1), dec = Math.max(0, Math.min(nd - id, Math.abs(v) >= 10 ? 2 : Math.abs(v) >= 1 ? 3 : 5)), p = Math.pow(10, dec); return String(Math.round(v * p) / p); }
+      return String(Math.round(v * 1e6) / 1e6);
+    }
+    const sec = nf.split(';')[0]; if (!/[0#]/.test(sec)) return String(Math.round(v * 1e3) / 1e3);
+    const m = /\.(0+|#+)/.exec(sec); return grp(v, m ? m[1].length : 0, sec.includes(','));
+  }
+  return {
+    get: (si, r, c) => cellVal(si, r, c),
+    set: (si, r, c, v) => { if (v === undefined) OV[si].delete(r * 1000 + c); else OV[si].set(r * 1000 + c, v); memo = new Map(); },
+    has: (si, r, c) => OV[si].has(r * 1000 + c),
+    reset: (si) => { OV[si].clear(); memo = new Map(); },
+    resetAll: () => { OV.forEach((o) => o.clear()); memo = new Map(); },
+    fmt, isErr: (v) => v instanceof XErr, parse,
+    dump: () => OV.map((m) => [...m]),
+    load: (arr) => { (arr || []).forEach((a, i) => { if (OV[i] && Array.isArray(a)) a.forEach(([k, v]) => OV[i].set(k, v)); }); memo = new Map(); },
+    uf: (si, r, c) => { const o = OV[si].get(r * 1000 + c); return o && typeof o === 'object' && o.uf !== undefined ? o.uf : null; },
+    setF: (si, r, c, f) => { OV[si].set(r * 1000 + c, { uf: f }); memo = new Map(); },
+    fOf: (si, r, c) => { const o = OV[si].get(r * 1000 + c); if (o && typeof o === 'object' && o.uf !== undefined) return o.uf; const ce = cells[si].get(r * 1000 + c); return ce ? ce.f : null; },
+    sheetIdx: (nm) => { let s = byName[nm]; if (s === undefined) s = byName[String(nm).trim()]; return s; },
+  };
+}
+
+/* ===== تحليل أسعار (للأدمن بس: الداتا مشفرة والمفتاح في قاعدة البيانات بصلاحية الأدمن) ===== */
+let PA = null, PAcur = null, PAE = null, PAmode = 'x';
+const PJ_COPY0 = 200;
+// ===== تحليل أسعار الذاتي: كميات بنود الذاتي في الموازنة → شيت «الذاتى فقط»، وناتج «ملخص الذاتي» → بنود تحت الذاتي =====
+const PJ_SELFG = 'تحليل أسعار الذاتي';
+const PJ_SELF_TYPES = [ // [صف في «الذاتى فقط»، كلمات البند]
+  [3, /تسوي/], [4, /تطهير/], [7, /مخلف.*عضوي/], [6, /مخلف.*بلدوزر/], [5, /مخلف|ازاله|إزالة/], [8, /تكسير.*خرسان/], [9, /تكسير.*(اسفلت|أسفلت)/], [10, /كشط/],
+  [13, /حفر.*صخر/], [12, /حفر.*متماسك/], [11, /حفر/], [14, /ردم/], [15, /سن ?6|اساس|أساس/], [16, /سن ?(1|2)/], [17, /\bMC\b|تشريب/i], [18, /\bRC\b|لاصق/i], [19, /رابط/], [20, /سطحي/],
+];
+// صفوف «ملخص الذاتي» اللي بتتحط في الموازنة: [صف، القسم، الفئة بالمليون؟]
+const PJ_SELF_OUT = [[4, 8], [5, 8], [6, 8], [7, 8], [8, 8], [9, 8], [10, 8], [11, 8], [15, 9, 1], [16, 9, 1], [17, 9, 1], [18, 9, 1], [19, 9, 1], [23, 10], [24, 10], [25, 10], [26, 10]];
+function pjHasSelf() { const p = PJ.cur; if (!p) return false; return (p.items || []).some((si) => si < PJ_SAF && pjKindOf(si) === 'self' && !(PA.sheets[si] && PA.sheets[si].grp === PJ_SELFG)); }
+function pjSelfType(si) { const t = pjNorm(pjItemName(si) + ' ' + ((PA.sheets[si] && PA.sheets[si].title) || '')); if (/^نقل/.test(t)) return null; const m = PJ_SELF_TYPES.find(([, re]) => re.test(t)); return m ? m[0] : null; }
+// الوزن النسبي للذاتي: إجمالي المشروع كله وإجمالي الذاتي (مليون جنيه) من الموازنة
+function pjSelfTotals(all, self) {
+  const w = PAE && PAE.sheetIdx('الوزن النسبى للذاتى'); if (w == null) return;
+  if (!pjHasSelf()) { PAE.set(w, 2, 7, undefined); PAE.set(w, 3, 7, undefined); return; }
+  PAE.set(w, 2, 7, all / 1e6); PAE.set(w, 3, 7, self / 1e6);
+}
+function pjSelfSync() {
+  const p = PJ.cur; if (!p || !PAE) return; const b = p.basics = p.basics || {}; b.custom = b.custom || [];
+  const qi = PAE.sheetIdx('الذاتى فقط '), ms = PAE.sheetIdx('ملخص الذاتي'); if (qi == null || ms == null) return;
+  const on = pjHasSelf(), mode = b.mode === 'excl' ? 'excl' : 'incl';
+  // ١) الكميات والفئات من بنود الذاتي
+  const agg = {};
+  if (on) (p.items || []).forEach((si) => {
+    if (si >= PJ_SAF || pjKindOf(si) !== 'self') return; const r = pjSelfType(si), q = +((p.qty || {})[si]); if (!r || !(q > 0)) return;
+    const pr = b.pr && typeof b.pr[si] === 'number' ? b.pr[si] : pjSheetPrice(si, mode); const a = agg[r] || (agg[r] = { q: 0, v: 0 }); a.q += q; a.v += q * (pr || 0);
+  });
+  for (let r = 3; r <= 20; r++) { const a = agg[r]; PAE.set(qi, r, 4, a ? a.q : undefined); PAE.set(qi, r, 5, a && a.q ? a.v / a.q : undefined); }
+  // ٢) ناتج الملخص → بنود في الموازنة تحت الذاتي
+  const num = (r, c) => { const v = PAE.get(ms, r, c); return typeof v === 'number' && isFinite(v) ? v : 0; };
+  const txt = (r, c) => String(PAE.get(ms, r, c) || '').replace(/\s+/g, ' ').trim();
+  b.kind = b.kind || {}; b.sec = b.sec || {};
+  if (!on) { b.custom.filter((c) => c.selfr).forEach((c) => { delete b.kind[c.k]; delete b.sec[c.k]; if (p.qty) delete p.qty[c.k]; }); b.custom = b.custom.filter((c) => !c.selfr); return; }
+  PJ_SELF_OUT.forEach(([r, sx, mil]) => {
+    let c = b.custom.find((x) => x.selfr === r);
+    if (!c) { const k = b.custom.reduce((m, x) => Math.max(m, x.k), PJ_CUS) + 1; c = { k, selfr: r }; b.custom.push(c); }
+    const q = num(r, 4), e = num(r, 5);
+    c.desc = txt(r, 2); c.unit = txt(r, 3); c.price = Math.round((mil ? e * 1e6 : e) * 100) / 100; c.sec = PJ_SECS[sx];
+    b.kind[c.k] = 'self'; if (!b.sec[c.k]) b.sec[c.k] = c.sec; p.qty = p.qty || {}; p.qty[c.k] = Math.round(q * 100) / 100;
+  });
+}
+
+async function loadPA() {
+  if (PA) return PA;
+  const { data, error } = await sb.from('price_key').select('k').eq('id', 1).maybeSingle();
+  if (error || !data) throw new Error('denied');
+  const kb = Uint8Array.from(atob(data.k), (c) => c.charCodeAt(0));
+  const buf = new Uint8Array(await (await fetch('/pa.bin', { cache: 'no-store' })).arrayBuffer());
+  const key = await crypto.subtle.importKey('raw', kb, 'AES-GCM', false, ['decrypt']);
+  const gz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12));
+  const txt = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  PA = JSON.parse(txt);
+  const HDR = /^(الهيئة الهندسية للقوات المسلحة|إدارة المهندسين العسكريين|فرع الطرق|المكتب الاستشاري فرع الطرق)$/;
+  PA.sheets.forEach((s) => s.rows.forEach((r) => r[1].forEach((c) => { if (typeof c[0] === 'string' && !c[6] && HDR.test(c[0].replace(/ـ/g, '').replace(/\s+/g, ' ').trim())) c[0] = ''; })));
+  // النسخ اللي جوه المشاريع بتبدأ من رقم ثابت (PJ_COPY0) عشان إضافة شيتات جديدة للتحليل متلخبطش أرقامها
+  for (let i = PA.sheets.length; i < PJ_COPY0; i++) PA.sheets.push({ title: '', name: '__pad' + i, grp: '', rows: [], w: [], st: [], x: [], copyDel: true, pad: true });
+  PAE = PAEngine(PA.sheets); paLoadSaved(); paUndoReset();
+  return PA;
+}
+function paItems() {
+  const out = [{ g: 'أعمال الأمن والسلامة (مايو 2026)', t: PAnames.s || 'جدول الأسعار', safety: true }];
+  PA.sheets.forEach((s, i) => { if (!s.pad) out.push({ g: s.grp, t: PAnames[i] || s.title, i }); });
+  if (PJ.cur) {
+    const mp = new Map(out.map((it) => [it.safety ? -1 : it.i, it]));
+    const l = PJ.cur.items.map((k) => (k >= PJ_SAF ? pjSafItem(k) : mp.get(k))).filter((it) => it && !(it.i != null && PA.sheets[it.i] && PA.sheets[it.i].copyDel));
+    const res = l.filter((it) => !(it.i != null && PA.sheets[it.i] && PA.sheets[it.i].grp === PJ_SELFG)).map((it, n) => ({ it, n, o: it.ss != null ? pjSecOf(it.ss) : it.safety ? [98, ''] : pjSecOf(it.i) })).sort((a, c) => a.o[0] - c.o[0] || a.n - c.n).map((x) => (x.it.safety && x.it.ss == null ? x.it : Object.assign({}, x.it, { g: x.o[1] })));
+    // موازنة فيها ذاتي: شيتات «تحليل أسعار الذاتي» بتظهر تحت البنود (بتتحسب من بنود الذاتي)
+    if (pjHasSelf()) PA.sheets.forEach((s, i) => { if (s.grp === PJ_SELFG && !s.pad) res.push({ g: PJ_SELFG, t: PAnames[i] || s.title, i, tpl: true }); });
+    return res;
+  }
+  return out;
+}
+function paNav(q) {
+  const nav = $('paNav'); nav.textContent = ''; pjNavHead(nav);
+  let last = null; q = (q || '').trim();
+  paItems().forEach((it) => {
+    if (q) {
+      const hay = it.t + ' ' + (it.safety ? 'أمن سلامة لوحات علامات ' + (PA.items || []).map((x) => x.t).join(' ') : PA.sheets[it.i].rows.map((r) => r[1].map((c) => c[0]).join(' ')).join(' '));
+      if (!hay.includes(q)) return;
+    }
+    if (it.g !== last) { const h4 = document.createElement('h4'); h4.textContent = it.g; if (PJ.cur) h4.className = 'pjsech'; nav.appendChild(h4); last = it.g; }
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = it.t;
+    if (PAcur === (it.safety ? 's' : it.i)) b.classList.add('on');
+    b.onclick = () => { paShow(it); nav.classList.remove('open'); };
+    // ✏ تغيير اسم البند من القايمة نفسها
+    const ed = document.createElement('span'); ed.className = 'pren'; ed.textContent = '✏'; ed.title = 'غيّر اسم البند';
+    ed.onclick = (e) => {
+      e.stopPropagation(); const k = it.safety ? 's' : it.i;
+      const box = document.createElement('div'); box.className = 'pren-box'; b.replaceWith(box);
+      paEditText(box, it.t, (v) => {
+        if (v !== null && v.trim() !== it.t) { if (v.trim() === '') delete PAnames[k]; else PAnames[k] = v.trim(); paSave(); }
+        paNav($('paQ').value); const h = $('paMain').querySelector('.hero2 h2'); if (h && PAcur === k) h.textContent = it.safety ? (PAnames.s || h.textContent) : (PAnames[k] || PA.sheets[k].title);
+      });
+    };
+    b.appendChild(ed);
+    nav.appendChild(b);
+  });
+  if (!nav.children.length) { const d = document.createElement('div'); d.className = 'msg'; d.textContent = 'مفيش نتايج'; nav.appendChild(d); }
+}
+
+let PAsel = null, PAnames = {}, PAtx = {}, PAhid = {}, PAhm = false;
+function paSave() { paUndoPush(); if (PJ.cur) return pjSaveSoon(); try { localStorage.setItem('pa_edits_v1', JSON.stringify({ o: PAE.dump(), n: PAnames, p: PAtx, h: PAhid })); } catch (e) { /* ignore */ } }
+function paLoadSaved() {
+  try { const j = JSON.parse(localStorage.getItem('pa_edits_v1') || 'null'); if (j) { const rv = +(localStorage.getItem('pa_reset_v') || 0); (PA.reset || []).forEach(([v, l]) => { if (v > rv && j.o) l.forEach((si) => { j.o[si] = []; }); }); PAE.load(j.o || []); PAnames = j.n || {}; PAtx = j.p || {}; PAhid = j.h || {}; } } catch (e) { /* ignore */ }
+  // شيتات اتبدلت في التحليل: تعديلات المتصفح القديمة عليها بتتشال مرة واحدة
+  try { const mv = Math.max(0, ...(PA.reset || []).map((x) => x[0])); if (mv) localStorage.setItem('pa_reset_v', mv); } catch (e) { /* ignore */ }
+}
+/* تعديل نص في أي مكان: يرجّع القيمة الجديدة عبر cb (فاضي = رجوع للأصل) */
+function paEditText(node, cur, cb, multi) {
+  if (node.querySelector && node.querySelector('textarea')) return;
+  const ta = document.createElement('textarea'); ta.className = 'pta'; ta.value = cur == null ? '' : String(cur); ta.rows = 1; ta.dir = 'auto';
+  const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(320, ta.scrollHeight + 2) + 'px'; };
+  node.textContent = ''; node.appendChild(ta); fit(); ta.focus(); ta.select(); ta.oninput = fit;
+  let done = false;
+  const fin = (ok) => { if (done) return; done = true; node.textContent = ''; cb(ok ? ta.value.replace(/\s+$/, '') : null); };
+  ta.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' && !(multi && e.shiftKey)) { e.preventDefault(); fin(true); } else if (e.key === 'Escape') fin(false); };
+  ta.onblur = () => fin(true);
+  ta.onclick = (e) => e.stopPropagation();
+}
+function editText(td, si) {
+  const r = +td.dataset.r, c = +td.dataset.c, cur = PAE.get(si, r, c);
+  paEditText(td, cur, (v) => {
+    if (v !== null) { if (v === '') PAE.set(si, r, c, undefined); else PAE.set(si, r, c, v); paSave(); }
+    td.textContent = ''; paRefresh(td.closest('table'), si);
+  }, true);
+}
+const PAFN = { SUM: 'مجموع', MIN: 'أقل قيمة', MAX: 'أكبر قيمة', AVERAGE: 'متوسط', ROUND: 'تقريب', ROUNDUP: 'تقريب لأعلى', ROUNDDOWN: 'تقريب لأسفل', ABS: 'القيمة المطلقة', IF: 'لو', IFERROR: 'لو حصل خطأ', XLOOKUP: 'بحث' };
+function paVal(v) { if (PAE.isErr(v)) return v.c; if (v == null || v === '') return '—'; if (typeof v === 'number') return String(Math.round(v * 1e4) / 1e4); return String(v); }
+function paLabel(si, r, c) {
+  const sh = PA.sheets[si];
+  if (!sh._idx) { const m = new Map(); sh.rows.forEach((rw) => rw[1].forEach((cl) => m.set(cl[4] * 1000 + cl[5], cl[0]))); (sh.x || []).forEach((x) => m.set(x[0] * 1000 + x[1], x[2])); sh._idx = m; }
+  const g = (rr, cc) => sh._idx.get(rr * 1000 + cc), isT = (v) => typeof v === 'string' && v.trim() && !/^[\d.,\s%\-=+*\/()]+$/.test(v.trim());
+  let rl = null; for (let cc = 1; cc <= 60; cc++) { if (cc === c) continue; const v = g(r, cc); if (isT(v)) { rl = v.trim(); break; } }
+  let cl = null; for (let rr = r - 1; rr >= Math.max(1, r - 14); rr--) { const v = g(rr, c); if (isT(v)) { cl = v.trim(); break; } }
+  const cut = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
+  const parts = []; if (rl) parts.push(cut(rl.replace(/\s+/g, ' '), 42)); if (cl && cl !== rl) parts.push(cut(cl.replace(/\s+/g, ' '), 26));
+  return parts.length ? parts.join(' — ') : 'خانة ' + String.fromCharCode(64 + c) + r;
+}
+function paJump(si2, r, c) {
+  if (si2 !== PAcur) { const it = paItems().find((x) => !x.safety && x.i === si2); if (!it) return; PAsel = { si: si2, r, c }; paShow(it); }
+  const td = $('paMain').querySelector('[data-r="' + r + '"][data-c="' + c + '"]');
+  PAsel = { si: si2, r, c };
+  if (td) { td.scrollIntoView({ block: 'center', behavior: 'smooth' }); td.classList.remove('chg'); void td.offsetWidth; td.classList.add('chg'); }
+  paInfoRender();
+}
+function paSelect(td, si) { PAsel = { si, r: +td.dataset.r, c: +td.dataset.c }; paInfoRender(); }
+function paChip(si, r, c) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'ch';
+  const l = document.createElement('span'); l.textContent = paLabel(si, r, c);
+  const v = document.createElement('b'); v.textContent = paVal(PAE.get(si, r, c));
+  b.append(l, v); b.title = 'اضغط للانتقال للخانة دي'; b.onmousedown = (e) => { e.preventDefault(); e.stopPropagation(); paJump(si, r, c); };
+  return b;
+}
+function paDx(n, si, out, par) {
+  const T = (t, c) => { const s = document.createElement('span'); s.className = c || 'tx'; s.textContent = t; out.appendChild(s); };
+  const prec = (x) => (x.t === 'b' ? ({ '+': 1, '-': 1, '*': 2, '/': 2, '^': 3 }[x.o] || 0) : 9);
+  switch (n.t) {
+    case 'n': T(String(n.v), 'tx'); return;
+    case 's': T('"' + n.v + '"', 'tx'); return;
+    case 'bo': T(n.v ? 'صح' : 'خطأ'); return;
+    case 'empty': T('—'); return;
+    case 'e': T(n.v); return;
+    case 'ref': {
+      let s = si; if (n.sh) { const k = PAE.sheetIdx(n.sh); if (k === undefined) { T(n.sh + '!' + n.a); return; } s = k; }
+      const ad = (a) => { const m = /^([A-Za-z]+)(\d+)$/.exec(a); let col = 0; for (const ch of m[1].toUpperCase()) col = col * 26 + ch.charCodeAt(0) - 64; return [+m[2], col]; };
+      if (n.a.includes(':')) {
+        const [a, b] = n.a.split(':'), [r1, c1] = ad(a), [r2, c2] = ad(b), cs = [];
+        for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); r++) for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++) if (PAE.get(s, r, c) != null && typeof PAE.get(s, r, c) === 'number') cs.push([r, c]);
+        if (cs.length > 10) { T('نطاق ' + cs.length + ' خانة'); return; }
+        cs.forEach(([r, c], i) => { if (i) T(' + ', 'op'); out.appendChild(paChip(s, r, c)); }); return;
+      }
+      const [r, c] = ad(n.a);
+      if (s !== si) { const sp = document.createElement('span'); sp.className = 'tx sm'; sp.textContent = '(من شيت «' + PA.sheets[s].title + '») '; out.appendChild(sp); }
+      out.appendChild(paChip(s, r, c)); return;
+    }
+    case 'u': T('−', 'op'); paDx(n.x, si, out, { t: 'u' }); return;
+    case 'b': {
+      const op = { '+': '+', '-': '−', '*': '×', '/': '÷', '^': 'أُس', '&': 'يضاف نصّ', '=': 'يساوي', '<>': 'مش بيساوي', '<': 'أقل من', '>': 'أكبر من', '<=': 'أقل من أو يساوي', '>=': 'أكبر من أو يساوي' }[n.o] || n.o;
+      const wrap = (x, right) => { const need = x.t === 'b' && (prec(x) < prec(n) || (right && prec(x) === prec(n) && (n.o === '-' || n.o === '/'))); if (need) T('(', 'op'); paDx(x, si, out, n); if (need) T(')', 'op'); };
+      wrap(n.l, false); T(' ' + op + ' ', 'op'); wrap(n.r, true); return;
+    }
+    case 'f': {
+      const nm = n.name || n.n; T((PAFN[nm] || nm) + ' (', 'op');
+      (n.a || []).forEach((x, i) => { if (i) T(' ، ', 'op'); paDx(x, si, out, n); }); T(')', 'op'); return;
+    }
+  }
+  T('؟');
+}
+
+function paPrec(si, r, c) {
+  const f = PAE.fOf(si, r, c); if (!f) return []; let ast = null; try { ast = PAE.parse(f); } catch (e) { return []; }
+  const res = [], ad = (a) => { const m = /^\$?([A-Za-z]+)\$?(\d+)$/.exec(a); if (!m) return null; let col = 0; for (const ch of m[1].toUpperCase()) col = col * 26 + ch.charCodeAt(0) - 64; return [+m[2], col]; };
+  const walk = (n) => {
+    if (!n || typeof n !== 'object') return;
+    if (n.t === 'ref') {
+      let s = si; if (n.sh) { const k = PAE.sheetIdx(n.sh); if (k === undefined) return; s = k; }
+      const p = n.a.split(':').map(ad); if (p.some((x) => !x)) return;
+      const r1 = Math.min(p[0][0], p[p.length - 1][0]), r2 = Math.max(p[0][0], p[p.length - 1][0]), c1 = Math.min(p[0][1], p[p.length - 1][1]), c2 = Math.max(p[0][1], p[p.length - 1][1]);
+      for (let a = r1; a <= r2 && a - r1 < 80; a++) for (let b = c1; b <= c2 && b - c1 < 40; b++) res.push([s, a, b]);
+      return;
+    }
+    ['x', 'l', 'r'].forEach((k) => { if (n[k]) walk(n[k]); }); (n.a || []).forEach(walk);
+  };
+  walk(ast); return res;
+}
+function paHL(si, r, c) {
+  const m = $('paMain'); if (!m) return;
+  m.querySelectorAll('td.src,td.tgt').forEach((x) => x.classList.remove('src', 'tgt'));
+  if (si == null) return;
+  const t = m.querySelector('[data-r="' + r + '"][data-c="' + c + '"]'); if (!t) return;
+  const p = paPrec(si, r, c); if (!p.length) return;
+  t.classList.add('tgt');
+  p.forEach(([s, a, b]) => { if (s !== si) return; const x = m.querySelector('[data-r="' + a + '"][data-c="' + b + '"]'); if (x && x !== t) x.classList.add('src'); });
+}
+(function () {
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && PAsel && !(e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) { PAsel = null; paInfoRender(); } });
+  document.addEventListener('mouseover', (e) => {
+    const td = e.target.closest && e.target.closest('#paMain td[data-r]'); if (!td || PAcur === 's' || PAcur == null) return;
+    paHL(PAcur, +td.dataset.r, +td.dataset.c);
+  });
+  document.addEventListener('mouseout', (e) => {
+    const td = e.target.closest && e.target.closest('#paMain td[data-r]'); if (!td) return;
+    if (PAsel && PAsel.si === PAcur) paHL(PAsel.si, PAsel.r, PAsel.c); else paHL(null);
+  });
+})();
+function paInfoRender() {
+  const box = $('paInfo'); if (!box) return;
+  $('paMain').querySelectorAll('td.sel').forEach((x) => x.classList.remove('sel'));
+  if (!PAsel || PAsel.si !== PAcur) { paHL(null); box.classList.add('hidden'); return; }
+  const { si, r, c } = PAsel, td = $('paMain').querySelector('[data-r="' + r + '"][data-c="' + c + '"]'); if (td) td.classList.add('sel');
+  paHL(si, r, c);
+  box.classList.remove('hidden'); box.textContent = '';
+  const el = (t, cl, x) => { const e = document.createElement(t); if (cl) e.className = cl; if (x != null) e.textContent = x; return e; };
+  const hd = el('div', 'ph'), x = el('button', 'px', '✕'); x.type = 'button'; x.onmousedown = (e) => { e.preventDefault(); e.stopPropagation(); const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && ae.closest('#paMain')) ae.blur(); PAsel = null; paInfoRender(); };
+  hd.append(el('span', 'pt', paLabel(si, r, c)), el('span', 'pv', '= ' + paVal(PAE.get(si, r, c))), x); box.appendChild(hd);
+  const f = PAE.fOf(si, r, c), ov = PAE.has(si, r, c);
+  if (PAE.uf(si, r, c)) box.appendChild(el('div', 'pn', 'المعادلة دي انت كاتبها (امسح الخانة ترجع للأصل)')); else if (ov) box.appendChild(el('div', 'pn', 'الرقم ده انت معدّله بإيدك' + (f ? '، والمعادلة الأصلية تحت (امسح الرقم يرجع لها)' : '')));
+  if (!f) { if (!ov) box.appendChild(el('div', 'pn', 'رقم مُدخل مباشرة (مش ناتج معادلة). لو غيّرته هتتحدث كل الخانات اللي بتعتمد عليه.')); return; }
+  const ex = el('div', 'pe'); let ast = null; try { ast = PAE.parse(f); } catch (e) { /* ignore */ }
+  if (ast) paDx(ast, si, ex); else ex.textContent = f;
+  box.appendChild(el('div', 'pn', 'الخانة دي ناتجها بيتحسب كده:')); box.appendChild(ex);
+  const raw = el('div', 'pr', '=' + f); raw.dir = 'ltr'; box.appendChild(raw);
+}
+function paInfoMount() {
+  if (PAcur === 's' || PAcur == null) return;
+  const box = document.createElement('div'); box.id = 'paInfo'; box.className = 'pinfo hidden'; $('paMain').appendChild(box);
+  if (PAsel && PAsel.si !== PAcur) PAsel = null;
+  paInfoRender();
+}
+function paRefresh(tb, si) {
+  $('paMain').querySelectorAll('[data-r]').forEach((td) => {
+    if (td.firstChild && /^(INPUT|TEXTAREA)$/.test(td.firstChild.tagName)) return;
+    const r = +td.dataset.r, c = +td.dataset.c;
+    const nt = PAE.fmt(PAE.get(si, r, c), td._nf, td._nd), changed = td.textContent !== nt;
+    td.textContent = nt;
+    if (td.tagName === 'TD') { td.classList.toggle('ed', PAE.has(si, r, c)); if (changed) { td.classList.remove('chg'); void td.offsetWidth; td.classList.add('chg'); } }
+  });
+  paInfoRender();
+}
+let PAfe = null;
+function paColL(c) { let s = ''; while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; }
+(function () {
+  const ok = (e) => PAfe && PAfe.inp.value.trim().startsWith('=') && e.target.closest && e.target.closest('#paMain td[data-r]');
+  document.addEventListener('mousedown', (e) => {
+    const td = ok(e); if (!td || td === PAfe.td) return; e.preventDefault(); e.stopPropagation();
+    const inp = PAfe.inp, ad = paColL(+td.dataset.c) + td.dataset.r, s = inp.selectionStart == null ? inp.value.length : inp.selectionStart, en = inp.selectionEnd == null ? s : inp.selectionEnd;
+    inp.value = inp.value.slice(0, s) + ad + inp.value.slice(en); const p = s + ad.length; inp.setSelectionRange(p, p); inp.focus();
+  }, true);
+  document.addEventListener('click', (e) => { const td = ok(e); if (td && td !== PAfe.td) { e.preventDefault(); e.stopPropagation(); } }, true);
+})();
+function editCell(td, si, nf) {
+  if (td.firstChild && td.firstChild.tagName === 'INPUT') return;
+  const r = +td.dataset.r, c = +td.dataset.c, tb = td.closest('table');
+  const old = PAE.get(si, r, c), uf = PAE.uf(si, r, c);
+  const inp = document.createElement('input'); inp.type = 'text'; inp.inputMode = 'text'; inp.dir = 'auto'; inp.className = 'pfi';
+  inp.title = 'اكتب رقم، أو = وبعدها معادلة (مثلاً =F5*H5+100) واضغط على الخانات عشان تضيفها';
+  inp.value = uf ? '=' + uf : typeof old !== 'number' ? '' : (nf || '').includes('%') ? String(Math.round(old * 1e6) / 1e4) + '%' : String(Math.round(old * 1e6) / 1e6);
+  td.textContent = ''; td.appendChild(inp); inp.focus(); inp.select(); PAfe = { inp, td };
+  let done = false;
+  const fin = (commit) => {
+    if (done) return;
+    const raw = inp.value.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٬]/g, '').trim();
+    if (commit && raw.startsWith('=')) {
+      let f = raw.slice(1).replace(/،/g, ',').replace(/×/g, '*').replace(/÷/g, '/').replace(/٫/g, '.');
+      if (f.trim() === '') { PAE.set(si, r, c, undefined); }
+      else {
+        let bad = false; try { PAE.parse(f); } catch (x) { bad = true; }
+        if (bad) { inp.classList.add('bad'); inp.title = 'المعادلة مش مظبوطة، راجعها'; setTimeout(() => inp.focus(), 0); return; }
+        PAE.setF(si, r, c, f);
+      }
+      done = true; PAfe = null; td.textContent = ''; paRefresh(tb, si); paSave(); return;
+    }
+    done = true; PAfe = null;
+    if (commit) {
+      const t = raw.replace(/[,\s]/g, '');
+      if (t === '') PAE.set(si, r, c, undefined);
+      else {
+        let v = parseFloat(t.replace('%', ''));
+        if (!isNaN(v) && /^-?[\d.]+%?$/.test(t)) {
+          if ((nf || '').includes('%') && (t.endsWith('%') || Math.abs(v) >= 1)) v = v / 100;
+          PAE.set(si, r, c, v);
+        } else PAE.set(si, r, c, inp.value.trim());
+      }
+    }
+    td.textContent = ''; paRefresh(tb, si); if (commit) paSave();
+  };
+  inp.oninput = () => inp.classList.remove('bad');
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); fin(true); } else if (e.key === 'Escape') { e.preventDefault(); fin(false); } };
+  inp.onblur = () => fin(true);
+}
+
+let PAcat = 'الكل', PAq = '';
+function paPrices(m, hl, el) {
+  const IT = PA.items || [], cats = ['الكل'].concat([...new Set(IT.map((x) => x.cat))]);
+  hl.appendChild(el('p', '', IT.length + ' بند — الأسعار بالجنيه المصري، مايو 2026'));
+  const bar = el('div', 'pbar'), q = el('input', 'pq'); q.type = 'search'; q.placeholder = 'ابحث في البنود…'; q.value = PAq;
+  const chips = el('div', 'pchips');
+  const tw = el('div', 'tw pt'), tb = document.createElement('table');
+  const render = () => {
+    chips.textContent = '';
+    cats.forEach((c) => { const b = el('button', 'pc' + (c === PAcat ? ' on' : ''), c + (c === 'الكل' ? '' : ' (' + IT.filter((x) => x.cat === c).length + ')')); b.type = 'button'; b.onclick = () => { PAcat = c; render(); }; chips.appendChild(b); });
+    tb.textContent = '';
+    const th = document.createElement('thead'), hr = document.createElement('tr');
+    ['م', 'صورة', 'البند', 'الوحدة', 'الفئة (ج.م)'].forEach((t) => hr.appendChild(el('th', '', t))); th.appendChild(hr); tb.appendChild(th);
+    const tbd = document.createElement('tbody'); let last = null, n = 0;
+    IT.forEach((x) => {
+      if (PAcat !== 'الكل' && x.cat !== PAcat) return;
+      if (PAq && !(x.t + ' ' + x.s + ' ' + x.cat).includes(PAq)) return;
+      n++;
+      if (x.cat !== last) { const sr = document.createElement('tr'); sr.className = 'sec'; const sc = el('td', '', x.cat); sc.colSpan = 5; sr.appendChild(sc); tbd.appendChild(sr); last = x.cat; }
+      const tr = document.createElement('tr');
+      tr.appendChild(el('td', 'n', String(x.n)));
+      const ti = el('td', 'im'), im = document.createElement('img'); im.src = 'data:image/jpeg;base64,' + x.img; im.alt = x.t; im.loading = 'lazy';
+      im.onclick = () => { const lb = el('div', 'plb'); const b = document.createElement('img'); b.src = im.src; lb.appendChild(b); lb.onclick = () => lb.remove(); document.body.appendChild(lb); };
+      ti.appendChild(im); tr.appendChild(ti);
+      const ex = PAtx[x.n] || (PAtx[x.n] = {});
+      const eff = (k) => (ex[k] !== undefined ? ex[k] : x[k]);
+      const mk = (node, k, multi, fmtOut, parse) => {
+        const show = () => { node.textContent = fmtOut ? fmtOut(eff(k)) : eff(k); node.classList.toggle('ed', ex[k] !== undefined); };
+        show(); node.classList.add('te'); node.title = 'اضغط للتعديل (امسح النص يرجع للأصل)';
+        node.onclick = (e) => { e.stopPropagation(); paEditText(node, eff(k), (v) => { if (v !== null) { if (v === '') delete ex[k]; else { const pv = parse ? parse(v) : v; if (pv === null) { show(); return; } ex[k] = pv; } paSave(); } show(); }, multi); };
+      };
+      const tt = el('td', 'tt'), h4 = el('div', 'h'), sp = el('div', 'sp');
+      mk(h4, 't', false); mk(sp, 's', true);
+      const more = el('button', 'mr', 'التفاصيل'); more.type = 'button'; more.onclick = () => { const o = sp.classList.toggle('open'); more.textContent = o ? 'إخفاء' : 'التفاصيل'; };
+      tt.append(h4, sp, more); tr.appendChild(tt);
+      const un = el('td', 'un'), ub = el('span', 'ub'); mk(ub, 'unit', false, (u) => u.replace('م2', 'م²')); un.appendChild(ub); tr.appendChild(un);
+      const pr = el('td', 'pr'), pb = el('b'); mk(pb, 'price', false, (p) => Number(p).toLocaleString('en-US'), (s) => { const t = s.replace(/[,\s٬]/g, '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); const v = parseFloat(t); return isNaN(v) ? null : v; }); pr.appendChild(pb); tr.appendChild(pr);
+      tbd.appendChild(tr);
+    });
+    if (!n) { const e = document.createElement('tr'), c = el('td', 'emp', 'مفيش بنود مطابقة'); c.colSpan = 5; e.appendChild(c); tbd.appendChild(e); }
+    tb.appendChild(tbd);
+  };
+  q.oninput = () => { PAq = q.value.trim(); render(); };
+  const hero = m.firstChild, hb = el('div', 'hb'), rb = el('button', '', 'إعادة ضبط الجدول'); rb.type = 'button'; rb.onclick = () => { PAtx = {}; paSave(); render(); };
+  hb.appendChild(rb); hero.appendChild(hb);
+  bar.append(q, chips); m.appendChild(bar); render(); tw.appendChild(tb); m.appendChild(tw);
+}
+function paShow(it) { paShow0(it); paInfoMount(); try { pjSheetTools(it); } catch (e) { console.warn(e); } }
+
+function paHidN(si) { const x = PAhid[si]; return x ? (x.r || []).length + (x.c || []).length : 0; }
+function paHideApply(si) {
+  const x = PAhid[si] || {}, hr = new Set(x.r || []), hc = new Set(x.c || []);
+  $('paMain').querySelectorAll('.pro table').forEach((tb) => {
+    const cols = tb._cols || [], cg = tb.querySelector('colgroup');
+    if (cg) [...cg.children].forEach((e, i) => { e.style.display = hc.has(cols[i]) ? 'none' : ''; });
+    tb.querySelectorAll('tr').forEach((tr) => {
+      const rn = tr.dataset.rn; tr.style.display = rn != null && hr.has(+rn) ? 'none' : '';
+      tr.querySelectorAll('td').forEach((td) => {
+        if (td._c0 == null) return;
+        if (td._cs1 === undefined) td._cs1 = td.colSpan;
+        let vis = 0; for (let k = 0; k < td._cs0; k++) if (!hc.has(td._c0 + k)) vis++;
+        td.style.display = vis === 0 ? 'none' : ''; if (vis > 0) td.colSpan = vis;
+      });
+    });
+  });
+  const b = $('paMain').querySelector('.hshow'); if (b) { const n = paHidN(si); b.style.display = n ? '' : 'none'; b.textContent = 'إظهار المخفي (' + n + ')'; }
+}
+function paCtxMenu(e, si, td) {
+  const old = document.getElementById('paCtx'); if (old) old.remove();
+  const tr = td.closest('tr'), rn = tr && tr.dataset.rn != null ? +tr.dataset.rn : null, c0 = td._c0;
+  if (rn == null && c0 == null) return;
+  const m = document.createElement('div'); m.id = 'paCtx'; m.className = 'pmenu';
+  const add = (t, f) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = (ev) => { ev.stopPropagation(); m.remove(); f(); }; m.appendChild(b); };
+  const H = () => (PAhid[si] = PAhid[si] || { r: [], c: [] });
+  if (rn != null) add('إخفاء الصف ده', () => { const x = H(); if (!x.r.includes(rn)) x.r.push(rn); paSave(); paHideApply(si); });
+  if (c0 != null) add('إخفاء العمود ده', () => { const x = H(); if (!x.c.includes(c0)) x.c.push(c0); paSave(); paHideApply(si); });
+  if (paHidN(si)) add('إظهار كل المخفي', () => { delete PAhid[si]; paSave(); paHideApply(si); });
+  document.body.appendChild(m);
+  m.style.left = Math.min(e.clientX, innerWidth - 190) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 130) + 'px';
+}
+(function () {
+  const tdOf = (e) => e.target.closest && e.target.closest('#paMain .pro td');
+  document.addEventListener('contextmenu', (e) => { const td = tdOf(e); if (!td || PAcur === 's' || PAcur == null) return; e.preventDefault(); paCtxMenu(e, PAcur, td); });
+  document.addEventListener('click', (e) => {
+    const mn = document.getElementById('paCtx');
+    if (PAhm && !(mn && mn.contains(e.target))) { const td = tdOf(e); if (td && PAcur !== 's' && PAcur != null) { e.preventDefault(); e.stopPropagation(); paCtxMenu(e, PAcur, td); return; } }
+    if (mn && !mn.contains(e.target)) mn.remove();
+  }, true);
+})();
+function paShow0(it) {
+  PAcur = it.safety ? 's' : it.i; PAit = it;
+  const m = $('paMain'); m.textContent = ''; m.scrollTop = 0;
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const hero = el('div', 'hero2'), hl = el('div');
+  hl.appendChild(el('span', 'chip', it.safety ? 'أعمال الأمن والسلامة' : it.g));
+  const h2 = el('h2', 'ren', it.safety ? (PAnames.s || 'أسعار أعمال الأمن والسلامة — مايو 2026') : it.t); h2.title = 'اضغط لتغيير الاسم';
+  h2.onclick = () => paEditText(h2, h2.textContent, (v) => { const k = it.safety ? 's' : it.i; if (v !== null) { if (v === '') delete PAnames[k]; else PAnames[k] = v; paSave(); } const nt = it.safety ? (PAnames.s || 'أسعار أعمال الأمن والسلامة — مايو 2026') : (PAnames[k] || PA.sheets[k].title); h2.textContent = nt; it.t = it.safety ? (PAnames.s || 'جدول الأسعار') : nt; paNav($('paQ').value); }, false);
+  hl.appendChild(h2);
+  hero.appendChild(hl); m.appendChild(hero);
+  if (it.safety) { paPrices(m, hl, el); paNav($('paQ').value); return; }
+  const sh = PA.sheets[it.i], si = it.i;
+  const hb = el('div', 'hb'), rb = el('button', '', 'إعادة ضبط الشيت'); rb.type = 'button'; rb.onclick = () => { PAE.reset(si); delete PAnames[si]; delete PAhid[si]; if (PAhid.fmt) delete PAhid.fmt[si]; if (PAhid.mg) delete PAhid.mg[si]; paSave(); paNav($('paQ').value); paShow(Object.assign({}, it, { t: PA.sheets[si].title })); };
+  const pb = el('button', '', '🖨 طباعة'); pb.type = 'button'; pb.onclick = () => paPrintA4(tw, si, it);
+  hb.append(pb, rb); hero.appendChild(hb);
+  const hint = el('div', 'hint2');
+  const tg = el('button', 'tgl', 'إظهار خانات الإدخال'); tg.type = 'button'; hint.appendChild(tg);
+  const hm = el('button', 'tgl', PAhm ? 'إنهاء وضع الإخفاء' : 'إخفاء صف/عمود'); hm.type = 'button'; hm.title = 'اضغط على أي خانة واختار تخفي صفها أو عمودها (أو كليك يمين على الخانة)';
+  hm.onclick = () => { PAhm = !PAhm; hm.textContent = PAhm ? 'إنهاء وضع الإخفاء' : 'إخفاء صف/عمود'; m.classList.toggle('hmode', PAhm); };
+  const hs = el('button', 'tgl hshow', ''); hs.type = 'button'; hs.onclick = () => { delete PAhid[si]; paSave(); paHideApply(si); };
+  hint.append(hm, hs); paFmtBar(hint, si); m.appendChild(hint); m.classList.toggle('hmode', PAhm);
+  const tw = el('div', 'tw'), tb = document.createElement('table'); tb.dir = sh.rtl ? 'rtl' : 'ltr';
+  tg.onclick = () => { tw.classList.toggle('hi'); tg.textContent = tw.classList.contains('hi') ? 'إخفاء خانات الإدخال' : 'إظهار خانات الإدخال'; };
+  tw.classList.add('pro'); const sp = paSplit(paMerged(sh, si)); paPro(sp.main, si, tb); tw.appendChild(tb);
+  if (sp.side) {
+    const wrap = el('div', 'pas'), sd = el('div', 'tw pro side'), t2 = document.createElement('table'); t2.dir = sh.rtl ? 'rtl' : 'ltr';
+    sd.appendChild(el('div', 'sidet', 'حسابات مساعدة (خارج منطقة الطباعة)')); paPro(sp.side, si, t2); sd.appendChild(t2);
+    wrap.appendChild(sd); wrap.appendChild(tw); m.appendChild(wrap);
+  } else m.appendChild(tw);
+  paHideApply(si); paFmtApply(si); paNav($('paQ').value);
+}
+
+function paSoft(hex) {
+  const r = parseInt(hex.slice(0, 2), 16), g = parseInt(hex.slice(2, 4), 16), b = parseInt(hex.slice(4, 6), 16);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 510;
+  const mix = (a, t, k) => Math.round(a + (t - a) * k);
+  if (mx - mn < 14) { // gray -> slate scale
+    const L = (r + g + b) / 3;
+    if (L > 245) return '#ffffff';
+    const t = Math.max(0, Math.min(1, (245 - L) / 120));
+    return 'rgb(' + [mix(241, 148, t), mix(245, 163, t), mix(249, 184, t)].map((x) => x).join(',') + ')';
+  }
+  const gr = (r + g + b) / 3, k = 0.18, w = 0.14; // desaturate + lighten slightly
+  return 'rgb(' + [r, g, b].map((x) => mix(mix(x, gr, k), 255, w)).join(',') + ')';
+}
+
+function paPro(sh, si, tb) {
+  const cellsAll = []; sh.rows.forEach((r) => r[1].forEach((c) => cellsAll.push(c)));
+  if (!cellsAll.length) return;
+  let minC = 1e9, maxC = 0; cellsAll.forEach((c) => { minC = Math.min(minC, c[5]); maxC = Math.max(maxC, c[5] + (c[3] || 1) - 1); });
+  const hasC = {}; cellsAll.forEach((c) => { if (c[0] !== '' || c[6]) for (let k = 0; k < (c[3] || 1); k++) hasC[c[5] + k] = true; });
+  const cols = []; for (let c = minC; c <= maxC; c++) cols.push(c);
+  const wt = cols.map((c) => { const w = sh.w[c - 1] || 8.43; return hasC[c] ? Math.max(10, Math.min(w, 60)) : Math.min(w, 1.2); });
+  const ws = wt.reduce((a, b) => a + b, 0), cg = document.createElement('colgroup');
+  wt.forEach((x) => { const e = document.createElement('col'); e.style.width = (x * 100 / ws).toFixed(3) + '%'; cg.appendChild(e); });
+  tb.appendChild(cg); tb._cols = cols;
+  const out = []; let prevSp = true; const rowDom = {};
+  sh.rows.forEach((r) => {
+    if (!r[1].length) return;
+    const rn = r[1][0][4], ne = r[1].filter((c) => c[0] !== '' || c[6]);
+    if (!ne.length) { if (!prevSp) { out.push({ sp: true }); prevSp = true; } rowDom[rn] = out.length - 1; return; }
+    prevSp = false; out.push({ r, ne, rn }); rowDom[rn] = out.length - 1;
+  });
+  while (out.length && out[out.length - 1].sp) out.pop();
+  const domOf = (rn) => { let k = rn; while (k > 0 && rowDom[k] === undefined) k--; return rowDom[k] === undefined ? 0 : Math.min(rowDom[k], out.length - 1); };
+  const unitRe = /^[\sجمطكسلتنرب0-9²³\/\.\-×]{1,12}$/, nc = cols.length, occ = new Set();
+  out.forEach((o, oi) => {
+    const tr = document.createElement('tr'); if (o.rn != null) tr.dataset.rn = o.rn;
+    if (o.sp) { tr.className = 'sp'; const td = document.createElement('td'); td.colSpan = nc; tr.appendChild(td); tb.appendChild(tr); return; }
+    let pk = null; o.ne.forEach((c) => { const t = typeof c[0] === 'string' ? c[0].replace(/\s+/g, ' ').trim() : ''; if (/^سعر البند شامل/.test(t) && /ضريبة/.test(t)) pk = /غير شامل/.test(t) ? 'wn' : 'gd'; });
+    const roles = o.ne.map((c) => { const x = paRole(sh.st[c[1]], c[3] || 1, nc); return pk && ['hd', 'dk', 'ttl', 'p', 'b'].includes(x) ? pk : x; });
+    const hdrow = o.ne.length >= 3 && roles.every((x) => x === 'hd' || x === 'dk' || x === 'ttl');
+    if (hdrow) tr.className = 'hr';
+    const byC = {}; o.r[1].forEach((c) => { byC[c[5]] = c; });
+    let skip = 0;
+    cols.forEach((cc, ci) => {
+      if (ci < skip || occ.has(oi + ':' + ci)) return;
+      const cl = byC[cc];
