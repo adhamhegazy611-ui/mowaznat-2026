@@ -1,0 +1,40 @@
+  if (s === 409) return say($('mUp'), false, 'اسم المستخدم ده موجود قبل كده، اختار اسم تاني.');
+  if (s === 400) return say($('mUp'), false, j.error === 'weak_password' ? 'كلمة المرور ضعيفة: لازم فيها حروف وأرقام، ومتبقاش زي اسم المستخدم.' : j.error === 'bad_password' ? 'كلمة المرور لازم تكون من 8 لـ 72 حرف.' : 'اسم المستخدم مش مظبوط.');
+  if (s === 429) return say($('mUp'), false, 'محاولات كتير — استنى ساعة وجرّب تاني.');
+  say($('mUp'), false, 'تعذّر إرسال الطلب، حاول تاني بعد شوية.');
+};
+
+$('out').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); show(null); };
+
+// الأنظمة بتفتح جوه البوابة نفسها (من غير ما تروح لموقع تاني)، وبنفس الحساب من غير تسجيل دخول تاني
+const APPS = [...document.querySelectorAll('[data-sso]')].map((a) => ({ a, href: a.href.split('#')[0], name: a.querySelector('h2').textContent }));
+$('vSw').innerHTML = APPS.map((x, i) => `<button type="button" data-i="${i}"></button>`).join('');
+[...$('vSw').children].forEach((b, i) => { b.textContent = APPS[i].name; b.onclick = () => openApp(i, true); });
+const RM = false; // الأنيميشن شغال دايماً (المستخدم طالبه)
+// خلط لونين يدوي (بدل color-mix عشان المتصفحات القديمة)
+function mix(a, b, t) {
+  const h = (c) => { c = c.replace('#', ''); if (c.length === 3) c = [...c].map((x) => x + x).join(''); return [0, 2, 4].map((k) => parseInt(c.slice(k, k + 2), 16)); };
+  const x = h(a), y = h(b); return '#' + x.map((v, k) => Math.round(v * (1 - t) + y[k] * t).toString(16).padStart(2, '0')).join('');
+}
+let CUR = null;
+// شكل الكارت بالنسبة للشاشة (عشان النظام يكبر منه ويرجعله)
+function cardClip(i) {
+  const r = APPS[i].a.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  if (!r.width) return 'inset(45% 35% 45% 35% round 14px)';
+  return `inset(${Math.max(0, r.top)}px ${Math.max(0, W - r.right)}px ${Math.max(0, H - r.bottom)}px ${Math.max(0, r.left)}px round 14px)`;
+}
+async function openApp(i, replace, q) {
+  const app = APPS[i], v = $('view'), wasOpen = !v.classList.contains('hidden');
+  if (wasOpen && CUR === i && !q) return;
+  const ac = getComputedStyle(app.a).getPropertyValue('--c').trim() || '#1e3a66';
+  // شاشة التحميل بلون النظام وأيقونته
+  v.style.setProperty('--ac', ac); v.style.setProperty('--ac2', mix(ac, '#ffffff', .22));
+  $('vLic').innerHTML = app.a.querySelector('.ic').innerHTML; $('vLic').style.color = '#fff';
+  $('vLname').textContent = app.name;
+  const ld = $('vLoad'); ld.classList.remove('gone');
+  $('vTitle').textContent = app.name;
+  [...$('vSw').children].forEach((b, k) => b.classList.toggle('on', k === i));
+  v.querySelector('.vbar').style.boxShadow = `inset 0 -3px 0 ${ac}`; // الشريط كحلي ثابت وتحته خط رفيع بلون النظام
+  if (!wasOpen) {
+    v.classList.remove('hidden'); document.body.classList.add('viewing');
+    if (!RM) v.animate([{ clipPath: cardClip(i), opacity: 1 }, { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 }],
