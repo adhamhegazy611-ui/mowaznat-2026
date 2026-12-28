@@ -1,0 +1,751 @@
+      if (!cl) { const ft = document.createElement('td'); ft._c0 = cc; ft._cs0 = 1; if (o.rn != null) { ft.dataset.r = o.rn; ft.dataset.c = cc; ft.classList.add('emp'); ft.onclick = () => editCell(ft, si, ''); } tr.appendChild(ft); return; }
+      const cs = Math.max(1, Math.min(cl[3] || 1, nc - ci)), rs0 = cl[2] || 1;
+      let rs = 1; if (rs0 > 1) { const last = domOf(cl[4] + rs0 - 1); rs = Math.max(1, last - oi + 1); }
+      for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) if (a || b) occ.add((oi + a) + ':' + (ci + b));
+      skip = ci + cs;
+      const td = document.createElement('td'), s = sh.st[cl[1]], v = cl[0], isF = !!cl[6], r0 = cl[4], c0 = cl[5];
+      if (rs > 1) td.rowSpan = rs; if (cs > 1) td.colSpan = cs; td._c0 = cc; td._cs0 = cs; td._rs0 = rs0;
+      td.dataset.r = r0; td.dataset.c = c0; td._nf = s[9]; td._nd = 14;
+      const cur = PAE.get(si, r0, c0); td.textContent = PAE.fmt(cur, s[9], 14);
+      const num = typeof cur === 'number' || (PAE.isErr(cur) && PAE.has(si, r0, c0)), has = v !== '' || isF;
+      if (num) { td.classList.add('in'); td.title = isF ? 'خانة فيها معادلة: اضغط وعدّل الرقم، أو امسحه عشان ترجع للمعادلة' : 'اضغط لتعديل الرقم'; td.onclick = () => editCell(td, si, s[9]); }
+      else if (typeof cur === 'string' && cur !== '') { td.classList.add('te'); td.title = 'اضغط لتعديل النص (امسحه ترجع للأصل)'; td.onclick = () => editText(td, si); }
+      else if (cur == null || cur === '') { td.classList.add('emp'); td.onclick = () => { paSelect(td, si); editCell(td, si, s[9]); }; }
+      if (PAE.has(si, r0, c0)) td.classList.add('ed');
+      let role = paRole(s, cs, nc); if (pk && ['hd', 'dk', 'ttl', 'p', 'b'].includes(role)) role = pk; let k = 'p';
+      if (role === 'hd' || role === 'dk' || role === 'ttl') k = hdrow ? 'h1' : (role === 'ttl' && has ? 'ttl' : (has || cs > 1 ? 'h2' : 'p'));
+      else if (has && ['key', 'nt', 'gd', 'wn', 'rd', 'bl'].includes(role)) k = 'pl-' + role;
+      else if (!num && typeof cur === 'string' && cur.length <= 12 && /[\/²³]/.test(cur) && unitRe.test(cur)) k = 'un';
+      td.classList.add('c-' + k);
+      if (k === 'h2' || k === 'p') { const ha = s[5]; td.style.textAlign = num || ha === 'center' || ha === 'centerContinuous' || cs > 3 ? 'center' : (sh.rtl ? 'right' : 'left'); }
+      if (num) td.style.whiteSpace = 'nowrap';
+      tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+}
+/* ===== تنسيق الخانات زي الإكسيل: لون الخانة، لون الكلام، تقيل =====
+   التنسيق بيتحفظ مع باقي تعديلات الشيت (جوه PAhid.fmt) فبيتحفظ في المشروع وبيرجع بالـ تراجع */
+let PAfs = null; // التحديد: { si, r1, c1, r2, c2 }
+const PA_FILLS = ['#ffffff', '#fff59d', '#ffe0b2', '#ffcdd2', '#c8e6c9', '#bbdefb', '#e1bee7', '#e0e0e0', '#3f5a2a', '#0f2747'];
+const PA_INKS = ['#000000', '#c62828', '#1565c0', '#2e7d32', '#ef6c00', '#ffffff'];
+function paFmt(si) { PAhid.fmt = PAhid.fmt || {}; return (PAhid.fmt[si] = PAhid.fmt[si] || {}); }
+function paFmtApply(si) {
+  const f = (PAhid.fmt && PAhid.fmt[si]) || {};
+  $('paMain').querySelectorAll('.pro td[data-r]').forEach((td) => {
+    const x = f[+td.dataset.r * 1000 + +td.dataset.c];
+    td.style.backgroundColor = x && x.bg ? x.bg : ''; td.style.color = x && x.fg ? x.fg : ''; td.style.fontWeight = x && x.b ? '800' : '';
+    td.classList.toggle('fx', !!(x && (x.bg || x.fg || x.b)));
+    if (td._al0 === undefined) td._al0 = td.style.textAlign; td.style.textAlign = x && x.al ? x.al : td._al0;
+    // عدد العلامات العشرية (تقريب العرض بس، الحساب بيفضل بالرقم الكامل)
+    if (td._nf0 === undefined && x && x.d != null) td._nf0 = td._nf || '';
+    if (td._nf0 !== undefined && !(td.firstChild && /^(INPUT|TEXTAREA)$/.test(td.firstChild.tagName))) {
+      td._nf = x && x.d != null ? (x.d ? '0.' + '0'.repeat(x.d) : '0') : td._nf0;
+      const v = PAE.get(si, +td.dataset.r, +td.dataset.c); if (typeof v === 'number') td.textContent = PAE.fmt(v, td._nf, td._nd);
+    }
+    const s = PAfs && PAfs.si === si, r = +td.dataset.r, c = +td.dataset.c;
+    td.classList.toggle('fsel', !!(s && r >= Math.min(PAfs.r1, PAfs.r2) && r <= Math.max(PAfs.r1, PAfs.r2) && c >= Math.min(PAfs.c1, PAfs.c2) && c <= Math.max(PAfs.c1, PAfs.c2)));
+  });
+}
+function paFmtSet(si, patch) {
+  if (!PAfs || PAfs.si !== si) { alert('دوس على خانة الأول (أو Shift + دوس عشان تحدد كذا خانة)'); return; }
+  const f = paFmt(si);
+  $('paMain').querySelectorAll('.pro td.fsel[data-r]').forEach((td) => {
+    const k = +td.dataset.r * 1000 + +td.dataset.c;
+    if (patch === null) { delete f[k]; return; }
+    const x = Object.assign({}, f[k] || {});
+    Object.entries(patch).forEach(([a, v]) => { if (v == null || v === false) delete x[a]; else x[a] = v; });
+    if (x.bg === '#ffffff') delete x.bg; if (x.fg === '#000000' && !x.bg) delete x.fg;
+    if (Object.keys(x).length) f[k] = x; else delete f[k];
+  });
+  paSave(); paFmtApply(si);
+}
+let PAit = null;
+// الدمج: PAhid.mg[si] = [[r1,c1,r2,c2] دمج، أو ['u', r, c] فك دمج خانة كانت مدموجة في الشيت الأصلي]
+function paMerged(sh, si) {
+  const L = PAhid.mg && PAhid.mg[si]; if (!L || !L.length) return sh;
+  let rows = sh.rows.map((r) => [r[0], r[1].map((c) => c.slice())]);
+  const find = (r, c) => { for (const rw of rows) for (const cl of rw[1]) if (cl[4] === r && cl[5] === c) return cl; return null; };
+  L.forEach((m) => {
+    if (m[0] === 'u') { const cl = find(m[1], m[2]); if (cl) { cl[2] = 1; cl[3] = 1; } return; }
+    const [r1, c1, r2, c2] = m; let st = null;
+    rows.forEach((rw) => { rw[1] = rw[1].filter((cl) => { const inR = cl[4] >= r1 && cl[4] <= r2 && cl[5] >= c1 && cl[5] <= c2; if (inR && st == null) st = cl[1]; return !inR || (cl[4] === r1 && cl[5] === c1); }); });
+    let tl = find(r1, c1);
+    if (!tl) {
+      tl = ['', st == null ? 1 : st, 1, 1, r1, c1];
+      let rw = rows.find((x) => x[1].some((cl) => cl[4] === r1));
+      if (!rw) { rw = [20, []]; const i = rows.findIndex((x) => x[1].length && x[1][0][4] > r1); if (i < 0) rows.push(rw); else rows.splice(i, 0, rw); }
+      rw[1].push(tl); rw[1].sort((a, b) => a[5] - b[5]);
+    }
+    tl[2] = r2 - r1 + 1; tl[3] = c2 - c1 + 1;
+  });
+  rows = rows.filter((rw) => rw[1].length);
+  return Object.assign({}, sh, { rows });
+}
+function paMerge(si, on) {
+  if (!PAfs || PAfs.si !== si) { alert('حدد الخانات الأول: دوس على أول خانة، وبعدين Shift + دوس على آخر خانة'); return; }
+  const sel = [...$('paMain').querySelectorAll('.pro td.fsel[data-r]')]; if (!sel.length) return;
+  let r1 = 1e9, c1 = 1e9, r2 = 0, c2 = 0;
+  sel.forEach((td) => { const r = +td.dataset.r, c = +td.dataset.c; r1 = Math.min(r1, r); c1 = Math.min(c1, c); r2 = Math.max(r2, r + (td._rs0 || 1) - 1); c2 = Math.max(c2, c + (td._cs0 || 1) - 1); });
+  PAhid.mg = PAhid.mg || {}; const L = (PAhid.mg[si] = PAhid.mg[si] || []);
+  if (on) {
+    if (r1 === r2 && c1 === c2) { alert('حدد أكتر من خانة عشان تدمجهم (Shift + دوس)'); return; }
+    const filled = sel.filter((td) => td.textContent.trim() && !(+td.dataset.r === r1 && +td.dataset.c === c1)).length;
+    if (filled && !confirm('الدمج هيسيب كلام أول خانة بس (زي الإكسيل). تكمّل؟')) return;
+    L.push([r1, c1, r2, c2]);
+  } else {
+    // شيل أي دمج عملته جوه التحديد، والدمج اللي جاي من الشيت نفسه يتفك
+    PAhid.mg[si] = L.filter((m) => m[0] === 'u' || m[2] < r1 || m[0] > r2 || m[3] < c1 || m[1] > c2);
+    sel.forEach((td) => { if ((td._rs0 || 1) > 1 || (td._cs0 || 1) > 1) PAhid.mg[si].push(['u', +td.dataset.r, +td.dataset.c]); });
+  }
+  PAfs = { si, r1, c1, r2: r1, c2: c1 };
+  paSave(); const pm = $('paMain'), y = pm.scrollTop, wy = window.scrollY; if (PAit) paShow(PAit); pm.scrollTop = y; window.scrollTo(0, wy);
+}
+function paFmtDec(si, delta) {
+  if (!PAfs || PAfs.si !== si) { alert('دوس على خانة الأول (أو Shift + دوس عشان تحدد كذا خانة)'); return; }
+  const f = paFmt(si);
+  $('paMain').querySelectorAll('.pro td.fsel[data-r]').forEach((td) => {
+    const k = +td.dataset.r * 1000 + +td.dataset.c, v = PAE.get(si, +td.dataset.r, +td.dataset.c); if (typeof v !== 'number') return;
+    const x = Object.assign({}, f[k] || {}), m = /\.(\d+)/.exec(td.textContent.replace(/[,%]/g, ''));
+    const cur = x.d != null ? x.d : m ? m[1].length : 0;
+    x.d = Math.max(0, Math.min(6, cur + delta)); f[k] = x;
+  });
+  paSave(); paFmtApply(si);
+}
+function paFmtBar(host, si) {
+  const bar = document.createElement('div'); bar.className = 'pfmt';
+  const lab = (t) => { const e = document.createElement('span'); e.className = 'pfl'; e.textContent = t; bar.appendChild(e); };
+  const btn = (cls, title, fn, style) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.title = title; if (style) b.style.cssText = style; b.onmousedown = (e) => e.preventDefault(); b.onclick = fn; bar.appendChild(b); return b; };
+  lab('لون الخانة');
+  PA_FILLS.forEach((c) => btn('psw', c === '#ffffff' ? 'من غير لون' : 'لوّن الخانة', () => paFmtSet(si, { bg: c === '#ffffff' ? null : c }), 'background:' + c));
+  lab('لون الكلام');
+  PA_INKS.forEach((c) => btn('psw ink', 'لون الكلام', () => paFmtSet(si, { fg: c === '#000000' ? null : c }), '--ink:' + c));
+  const bb = btn('pfb', 'تقيل', () => { const f = paFmt(si), k = PAfs ? PAfs.r1 * 1000 + PAfs.c1 : -1; paFmtSet(si, { b: !(f[k] && f[k].b) }); }); bb.textContent = 'B';
+  lab('مكان الكلام');
+  [['يمين', 'right'], ['نص', 'center'], ['شمال', 'left']].forEach(([t, a]) => { const x = btn('pfb', 'خلّي الكلام ' + t + ' الخانة', () => paFmtSet(si, { al: a })); x.textContent = t; });
+  lab('الدمج');
+  const mg = btn('pfb', 'ادمج الخانات المحددة في خانة واحدة', () => paMerge(si, true)); mg.textContent = 'دمج';
+  const um = btn('pfb', 'فك دمج الخانات المحددة', () => paMerge(si, false)); um.textContent = 'فك الدمج';
+  lab('العلامات العشرية');
+  const dm = btn('pfb', 'قلّل العلامات العشرية (تقريب)', () => paFmtDec(si, -1)); dm.textContent = '.0 ←';
+  const dp = btn('pfb', 'زوّد العلامات العشرية', () => paFmtDec(si, 1)); dp.textContent = '→ .00';
+  const cl = btn('pfb x', 'امسح التنسيق', () => paFmtSet(si, null)); cl.textContent = 'مسح التنسيق';
+  host.appendChild(bar);
+}
+// اختيار الخانات: دوسة = خانة واحدة، Shift + دوسة = من الخانة الأولى لحد دي
+document.addEventListener('mousedown', (e) => {
+  const td = e.target.closest && e.target.closest('#paMain .pro td[data-r]'); if (!td || PAfe || PAhm || PAcur == null || PAcur === 's') return;
+  const si = PAcur, r = +td.dataset.r, c = +td.dataset.c;
+  if (e.shiftKey && PAfs && PAfs.si === si) { e.preventDefault(); PAfs.r2 = r; PAfs.c2 = c; td._noEdit = true; }
+  else PAfs = { si, r1: r, c1: c, r2: r, c2: c };
+  paFmtApply(si);
+}, true);
+document.addEventListener('click', (e) => { const td = e.target.closest && e.target.closest('#paMain .pro td[data-r]'); if (td && td._noEdit) { td._noEdit = false; e.preventDefault(); e.stopPropagation(); } }, true);
+// طباعة الشيت على ورقة A4 بالطول: الجدول بعرض الورقة، بالألوان، وخطوط زي الإكسيل
+const PA_A4_CSS = '@page{size:A4 portrait;margin:8mm}@media print{html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#fff!important}'
+  + 'body.printing .prt-wrap{padding:0!important;margin:0!important;background:#fff!important;width:auto!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important}body.printing .prt-wrap .tw,body.printing .prt-wrap .pas{width:100%!important;max-width:100%!important;min-width:0!important;margin:0!important;box-sizing:border-box!important}'
+  + 'body.printing .prt-wrap .prt-h{font:800 15px Cairo,system-ui,sans-serif;text-align:center;margin:0 0 6px;color:#000}'
+  + 'body.printing .prt-wrap .tw{border:0!important;box-shadow:none!important;border-radius:0!important;overflow:visible!important;padding:0!important;background:#fff!important}'
+  + 'body.printing .prt-wrap table{width:calc(100% - 4px)!important;margin:0 2px!important;min-width:0!important;table-layout:fixed!important;border-collapse:collapse!important;border-spacing:0!important;border:1px solid #777!important}'
+  + 'body.printing .prt-wrap td,html body.printing #pa.prt-wrap td{outline:0!important;font-size:10.5px!important;line-height:1.45!important;padding:4px 4px!important;border:1px solid #777!important;border-radius:0!important;box-shadow:none!important;overflow-wrap:anywhere!important}'
+  + 'body.printing .prt-wrap td.c-ttl{font-size:11px!important;padding:5px!important}'
+  + 'body.printing .prt-wrap tr.sp td{height:4px!important;border:0!important}'
+  + 'body.printing .prt-wrap tr{break-inside:avoid;page-break-inside:avoid}}';
+function paPrintA4(tw, si, it) {
+  printEl(tw, PA_A4_CSS, it.t);
+  const w = document.querySelector('.prt-wrap'); if (!w) return;
+  // من غير مربعات التعديل/التحديد (البرتقالي والأزرق) في الورقة
+  w.querySelectorAll('td').forEach((x) => { x.classList.remove('fsel', 'ed', 'sel', 'src', 'tgt', 'chg', 'in', 'emp'); x.style.outline = 'none'; x.style.boxShadow = 'none'; });
+  w.querySelectorAll('.tw').forEach((x) => x.classList.remove('hi'));
+  const h = document.createElement('div'); h.className = 'prt-h'; h.textContent = (PAnames[si] || it.t); w.prepend(h);
+}
+function paSplit(sh) {
+  if (!/رابطة|سطحية|برابخ|البرابخ|^عربه|^\(عربه/.test(sh.title)) return { main: sh, side: null };
+  let best = null; sh.rows.forEach((r) => r[1].forEach((c) => { if (c[0] !== '' && c[3] > 1 && (!best || c[3] > best[3])) best = c; }));
+  if (!best) return { main: sh, side: null };
+  const lo = best[5], hi = lo + best[3] - 1, rs = [], ms = [];
+  sh.rows.forEach((r) => {
+    const o = r[1].filter((c) => (c[5] < lo || c[5] > hi) && (c[0] !== '' || c[6])), mn = r[1].filter((c) => c[5] >= lo && c[5] <= hi);
+    if (o.length) rs.push([r[0], o]); if (mn.length) ms.push([r[0], mn]);
+  });
+  return { main: Object.assign({}, sh, { rows: ms }), side: rs.length && !/^\(?عربه/.test(sh.title) ? Object.assign({}, sh, { rows: rs }) : null };
+}
+function paRole(s, kc, nc) {
+  const bg = s[0], sz = s[4] || 11;
+  if (kc >= Math.max(3, nc * 0.55) && bg && bg !== 'FFFFFF' && (sz >= 13 || s[2])) return 'ttl';
+  if (!bg || bg === 'FFFFFF') return s[2] ? 'b' : 'p';
+  const r = parseInt(bg.slice(0, 2), 16), g = parseInt(bg.slice(2, 4), 16), b = parseInt(bg.slice(4, 6), 16), mx = Math.max(r, g, b), mn = Math.min(r, g, b), L = (r + g + b) / 3;
+  if (mx - mn < 18) return L < 110 ? 'dk' : 'hd';
+  if (r > 200 && g > 200 && b < 190) return (r > 235 && g > 235 && b < 90) ? 'key' : 'nt';
+  if (g > r + 15 && g > b + 15) return 'gd';
+  if (r > 200 && g > 100 && g <= 200 && b < 130) return 'wn';
+  if (r > 180 && g < 130) return 'rd';
+  if (b > r + 15 && b > g) return 'bl';
+  return 'hd';
+}
+function paClean(sh, si, tb) {
+  const rows = sh.rows.filter((r) => r[1].some((cl) => cl[0] !== '' || cl[6]));
+  const keepR = new Set(rows.map((r) => r[1][0][4])), keepC = new Set();
+  rows.forEach((r) => r[1].forEach((cl) => { if (cl[0] !== '' || cl[6]) keepC.add(cl[5]); }));
+  const cols = [...keepC].sort((a, b) => a - b);
+  const cg = document.createElement('colgroup');
+  const wt = cols.map((c) => Math.max(5, Math.min(40, sh.w[c - 1] || 8.43))), wsum = wt.reduce((a, b) => a + b, 0);
+  cols.forEach((c, i) => { const e = document.createElement('col'); e.style.width = (wt[i] * 100 / wsum).toFixed(2) + '%'; cg.appendChild(e); });
+  tb.appendChild(cg);
+  const occ = new Set(), line = '1px solid #d5dbe5';
+  rows.forEach((r) => {
+    const tr = document.createElement('tr'), byC = {};
+    r[1].forEach((cl) => { byC[cl[5]] = cl; });
+    const ne = r[1].filter((x) => x[0] !== '' || x[6]).length;
+    for (let ci = 0; ci < cols.length; ci++) {
+      const c = cols[ci], r0 = r[1][0][4];
+      if (occ.has(r0 + ':' + c)) continue;
+      let cl = byC[c];
+      if (!cl) {
+        cl = r[1].find((x) => x[5] < c && x[5] + (x[3] || 1) > c);
+        if (cl) continue;
+        tr.appendChild(document.createElement('td')); continue;
+      }
+      const cs = cl[3] || 1, rs = cl[2] || 1;
+      let kc = 0; for (let k = 0; k < cs; k++) if (keepC.has(c + k)) kc++;
+      let kr = 0; for (let k = 0; k < rs; k++) if (keepR.has(r0 + k)) kr++;
+      kc = Math.max(1, kc); kr = Math.max(1, kr);
+      const v = cl[0], lone = ne === 1 && v !== '' && typeof v !== 'number' && !(sh.st[cl[1]][0] && sh.st[cl[1]][0] !== 'FFFFFF') && rs === 1;
+      if (lone) { kc = cols.length - ci; for (let b = 1; b < kc; b++) occ.add(r[1][0][4] + ':' + cols[ci + b]); }
+      for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) if (a || b) occ.add((r0 + a) + ':' + (c + b));
+      const td = document.createElement('td'), s = sh.st[cl[1]], isF = !!cl[6];
+      if (kc > 1) td.colSpan = kc; if (kr > 1) td.rowSpan = kr;
+      td.dataset.r = r0; td.dataset.c = c; td._nf = s[9]; td._nd = 14;
+      const cur = PAE.get(si, r0, c); td.textContent = PAE.fmt(cur, s[9], 14);
+      const num = typeof cur === 'number';
+      if (!num && typeof cur === 'string' && cur !== '') { td.className = 'te'; td.title = 'اضغط لتعديل النص'; td.onclick = () => editText(td, si); }
+      if (num) { td.className = 'in'; td.title = isF ? 'خانة فيها معادلة: اضغط وعدّل الرقم، أو امسحه عشان ترجع للمعادلة' : 'اضغط لتعديل الرقم'; td.onclick = () => { paSelect(td, si); editCell(td, si, s[9]); }; }
+      if (PAE.has(si, r0, c)) td.classList.add('ed');
+      const S = td.style, role = paRole(s, kc, cols.length), filled = role !== 'p' && role !== 'b';
+      td.classList.add('r-' + role);
+      if (s[3]) S.fontStyle = 'italic';
+      if (role !== 'ttl') { const sz = s[4] || 11; S.fontSize = (sz >= 14 ? 14.5 : sz <= 9 ? 12 : 13.5) + 'px'; }
+      const ha = s[5];
+      S.textAlign = role === 'ttl' || num || ha === 'center' || ha === 'centerContinuous' || kc > 2 ? 'center' : (sh.rtl ? 'right' : 'left');
+      if (num) S.whiteSpace = 'nowrap';
+      if ((v !== '' || isF || filled) && !lone && role !== 'ttl') td.classList.add('bd');
+      tr.appendChild(td);
+    }
+    tb.appendChild(tr);
+  });
+}
+function paClip() {
+  const r = $('paCard').getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  if (!r.width) return 'inset(45% 35% 45% 35% round 14px)';
+  return `inset(${Math.max(0, r.top)}px ${Math.max(0, W - r.right)}px ${Math.max(0, H - r.bottom)}px ${Math.max(0, r.left)}px round 14px)`;
+}
+async function openPA() {
+  if (!IS_ADMIN) return;
+  const pa = $('pa'), ld = $('paLoad'), t0 = Date.now();
+  $('paLic').innerHTML = $('paCard').querySelector('.ic').innerHTML; $('paLic').style.color = '#fff';
+  ld.classList.remove('gone');
+  pa.classList.remove('hidden'); document.body.classList.add('viewing');
+  pa.animate([{ clipPath: paClip() }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: 650, easing: 'cubic-bezier(.2,.85,.25,1)' });
+  history.pushState({ pa: 1 }, '');
+  const m = $('paMain');
+  try {
+    m.innerHTML = '<div class="msg">جاري التحميل…</div>';
+    await loadPA(); paNav('');
+    paShow(paItems()[1] || paItems()[0]);
+  } catch (e) { m.innerHTML = '<div class="msg">تعذّر تحميل البيانات (للأدمن فقط).</div>'; }
+  setTimeout(() => ld.classList.add('gone'), Math.max(0, 1200 - (Date.now() - t0)));
+}
+function closePA() {
+  const pa = $('pa'); if (pa.classList.contains('hidden')) return;
+  $('paLoad').classList.add('gone');
+  const fin = () => { pa.classList.add('hidden'); document.body.classList.remove('viewing'); };
+  try { pa.animate([{ clipPath: 'inset(0px 0px 0px 0px round 0px)' }, { clipPath: paClip() }], { duration: 420, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = fin; } catch (e) { fin(); }
+}
+$('paCard').onclick = (e) => { e.preventDefault(); openPA(); };
+$('paBack').onclick = () => { if (history.state && history.state.pa) history.back(); else closePA(); };
+$('paMenu').onclick = () => $('paNav').classList.toggle('open');
+$('paQ').oninput = () => { if (PA) paNav($('paQ').value); };
+addEventListener('popstate', (e) => { if (!(e.state && e.state.pa)) closePA(); });
+let paRT = null, paRW = 0;
+addEventListener('resize', () => { if ($('pa').classList.contains('hidden') || !PA || PAcur === 's' || PAcur == null) return; const w = $('paMain').clientWidth; if (Math.abs(w - paRW) < 24) return; clearTimeout(paRT); paRT = setTimeout(() => { paRW = $('paMain').clientWidth; const it = paItems().find((x) => !x.safety && x.i === PAcur); if (it) { const st = $('paMain').scrollTop; paShow(it); $('paMain').scrollTop = st; } }, 250); });
+
+/* ===== تحليل سعر لمشروع جديد =====
+   كل مشروع ليه اسم وكتيبة وبنود بيختارها، وتعديلات الأرقام بتاعته منفصلة عن التحليل العام.
+   المشروعات محفوظة في قاعدة البيانات (pa_projects) وللأدمن بس. */
+const PJ = { cur: null, stash: null, list: [], bat: '', q: '', saveT: null };
+const pjEl = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const pjBatLabel = (b) => (b ? (/^\d/.test(b) ? 'ك' + b : b) : 'بدون كتيبة');
+function pjAllItems() {
+  const out = [{ g: 'أعمال الأمن والسلامة (مايو 2026)', t: (PJ.stash ? PJ.stash.n.s : PAnames.s) || 'جدول الأسعار', k: -1 }];
+  PA.sheets.forEach((s, i) => { if (s.copyDel) return; out.push({ g: s.grp, t: (s.copyKey != null ? PAnames[i] : (PJ.stash ? PJ.stash.n[i] : PAnames[i])) || s.title, k: i }); });
+  return out;
+}
+// رجوع للشاشة الرئيسية لتحليل الأسعار (بيقفل المشروع المفتوح)
+async function pjHome() { if (PJ.cur) await pjExit(false); paNav($('paQ').value = ''); paShow(paItems()[1] || paItems()[0]); }
+function pjNavHead(nav) {
+  const box = pjEl('div', 'pjh');
+  if (!PJ.cur) {
+    const b = pjEl('button', 'pjgo', '📁 تحليل سعر لمشروع جديد'); b.type = 'button';
+    b.onclick = () => { pjList(); nav.classList.remove('open'); };
+    box.appendChild(b);
+  } else {
+    const hb0 = pjEl('button', 'pjhome', '→ رجوع لتحليل الأسعار'); hb0.type = 'button'; hb0.onclick = () => { pjHome(); nav.classList.remove('open'); };
+    box.appendChild(hb0);
+    box.appendChild(pjEl('div', 'pjn', '📁 ' + PJ.cur.name));
+    box.appendChild(pjEl('div', 'pjb', pjBatLabel(PJ.cur.battalion) + ' — ' + PJ.cur.items.length + ' بند'));
+    const row = pjEl('div', 'row');
+    const bi = pjEl('button', '', 'البنود'); bi.type = 'button'; bi.title = 'اختار أقسام وبنود المشروع'; bi.onclick = () => { pjWizard(); nav.classList.remove('open'); };
+    const be = pjEl('button', '', 'تعديل'); be.type = 'button'; be.title = 'تعديل الاسم والكتيبة'; be.onclick = pjEdit;
+    const bx = pjEl('button', '', '↩ المشروعات'); bx.type = 'button'; bx.title = 'رجوع لقايمة المشروعات'; bx.onclick = () => pjExit(true);
+    row.append(bi, be, bx); box.appendChild(row);
+    const r2 = pjEl('div', 'row2');
+    const bb = pjEl('button', '', 'البيانات الأساسية'); bb.type = 'button'; bb.onclick = () => { pjBasics(); nav.classList.remove('open'); };
+    const bq = pjEl('button', '', 'الموازنة'); bq.type = 'button'; bq.onclick = () => { pjBOQ(); nav.classList.remove('open'); };
+    r2.append(bb, bq); box.appendChild(r2);
+  }
+  nav.appendChild(box);
+}
+async function pjFetch() {
+  const { data, error } = await sb.from('pa_projects').select('id,name,battalion,items,updated_at').order('updated_at', { ascending: false });
+  if (error) throw error;
+  PJ.list = data || [];
+}
+async function pjList() {
+  if (PJ.cur) { await pjExit(false); }
+  PAcur = null; PAsel = null; try { paInfoRender(); } catch (e) { /* ignore */ }
+  paNav($('paQ').value);
+  const m = $('paMain'); m.textContent = ''; m.scrollTop = 0; m.classList.remove('hmode');
+  const hero = pjEl('div', 'hero2'), hl = pjEl('div');
+  hl.appendChild(pjEl('span', 'chip', 'مشروعات'));
+  hl.appendChild(pjEl('h2', '', 'تحليل سعر لمشروع جديد'));
+  hl.appendChild(pjEl('p', '', 'اعمل مشروع باسمه وكتيبته، واختار البنود اللي تخصه. كل مشروع ليه أرقامه وتعديلاته لوحده، ومن غير ما يأثر على التحليل العام.'));
+  const hb = pjEl('div', 'hb'), nb = pjEl('button', '', '+ مشروع جديد'); nb.type = 'button'; nb.onclick = pjCreate;
+  const bk = pjEl('button', '', '→ رجوع لتحليل الأسعار'); bk.type = 'button'; bk.onclick = pjHome; bk.style.marginInlineStart = '6px'; hb.append(bk, nb);
+  hero.append(hl, hb); m.appendChild(hero);
+  const tools = pjEl('div', 'pjtools');
+  const q = pjEl('input'); q.type = 'search'; q.placeholder = 'بحث باسم المشروع…'; q.value = PJ.q;
+  const bb = pjEl('button', 'pjbtn' + (PJ.bat ? ' on' : ''), 'ك الكتيبة: ' + (PJ.bat ? pjBatLabel(PJ.bat) : 'الكل') + ' ▾'); bb.type = 'button';
+  tools.append(q, bb); m.appendChild(tools);
+  const grid = pjEl('div', 'pjgrid'); m.appendChild(grid);
+  const draw = () => {
+    grid.textContent = '';
+    const nq = PJ.q.trim();
+    const l = PJ.list.filter((p) => (!PJ.bat || (p.battalion || '') === PJ.bat) && (!nq || p.name.includes(nq)));
+    if (!l.length) {
+      const e = pjEl('div', 'pjempty', PJ.list.length ? 'مفيش مشروعات بالفلتر ده.' : 'لسه مفيش مشروعات. دوس «+ مشروع جديد» وابدأ.');
+      grid.style.display = 'block'; grid.appendChild(e); return;
+    }
+    grid.style.display = '';
+    l.forEach((p) => {
+      const c = pjEl('div', 'pjc'); c.onclick = () => pjOpen(p.id);
+      c.appendChild(pjEl('b', '', p.name));
+      const mt = pjEl('div', 'm');
+      mt.append(pjEl('span', '', pjBatLabel(p.battalion)), pjEl('span', '', (p.items || []).length + ' بند'), pjEl('span', '', new Date(p.updated_at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' })));
+      c.appendChild(mt);
+      const a = pjEl('div', 'a');
+      const o = pjEl('button', '', 'فتح'); o.type = 'button';
+      const d = pjEl('button', 'del', 'حذف'); d.type = 'button';
+      d.onclick = async (e) => { e.stopPropagation(); if (!confirm('حذف مشروع «' + p.name + '» نهائياً؟')) return; const { error } = await sb.from('pa_projects').delete().eq('id', p.id); if (error) return alert('تعذّر الحذف'); PJ.list = PJ.list.filter((x) => x.id !== p.id); draw(); };
+      a.append(o, d); c.appendChild(a); grid.appendChild(c);
+    });
+  };
+  q.oninput = () => { PJ.q = q.value; draw(); };
+  bb.onclick = (e) => {
+    e.stopPropagation(); document.querySelectorAll('.pmenu').forEach((x) => x.remove());
+    const bats = [...new Set(PJ.list.map((p) => p.battalion || ''))].sort((a, b) => (parseInt(a) || 9999) - (parseInt(b) || 9999) || a.localeCompare(b, 'ar'));
+    const mn = pjEl('div', 'pmenu'); const r = bb.getBoundingClientRect();
+    mn.style.top = (r.bottom + 6) + 'px'; mn.style.right = Math.max(8, innerWidth - r.right) + 'px'; mn.style.maxHeight = '50vh'; mn.style.overflow = 'auto';
+    const add = (t, v) => { const x = pjEl('button', '', (PJ.bat === v ? '✓ ' : '') + t); x.type = 'button'; x.onclick = () => { PJ.bat = v; mn.remove(); pjList(); }; mn.appendChild(x); };
+    add('كل الكتايب', ''); bats.forEach((b) => add(pjBatLabel(b) + ' (' + PJ.list.filter((p) => (p.battalion || '') === b).length + ')', b));
+    document.body.appendChild(mn);
+    setTimeout(() => document.addEventListener('click', function f(ev) { if (!mn.contains(ev.target)) { mn.remove(); document.removeEventListener('click', f); } }), 0);
+  };
+  grid.appendChild(pjEl('div', 'pjempty', 'جاري التحميل…'));
+  try { await pjFetch(); } catch (e) { grid.textContent = ''; grid.appendChild(pjEl('div', 'pjempty', 'تعذّر تحميل المشروعات.')); return; }
+  draw();
+}
+function pjDlg(title, sub, name, bat, okText) {
+  return new Promise((res) => {
+    const w = pjEl('div', 'pjm'), bx = pjEl('div', 'bx'), hd = pjEl('div', 'hd'), bd = pjEl('div', 'bd'), ft = pjEl('div', 'ft');
+    hd.append(pjEl('b', '', title), pjEl('small', '', sub));
+    const l1 = pjEl('label', 'f', 'اسم المشروع'), i1 = pjEl('input'); i1.type = 'text'; i1.value = name || ''; i1.maxLength = 200;
+    const l2 = pjEl('label', 'f', 'الكتيبة'), i2 = pjEl('input'); i2.type = 'text'; i2.value = bat || ''; i2.placeholder = 'مثلاً 44'; i2.setAttribute('list', 'pjBats');
+    const dl = pjEl('datalist'); dl.id = 'pjBats'; [...new Set(PJ.list.map((p) => p.battalion).filter(Boolean))].forEach((b) => { const o = pjEl('option'); o.value = b; dl.appendChild(o); });
+    const er = pjEl('div', 'err');
+    bd.append(l1, i1, l2, i2, dl, er);
+    const ok = pjEl('button', 'ok', okText); ok.type = 'button'; const no = pjEl('button', 'no', 'إلغاء'); no.type = 'button';
+    ft.append(ok, no); bx.append(hd, bd, ft); w.appendChild(bx); document.body.appendChild(w);
+    const done = (v) => { w.remove(); res(v); };
+    ok.onclick = () => { const n = i1.value.trim(); if (!n) { er.textContent = 'اكتب اسم المشروع'; i1.focus(); return; } done({ name: n, battalion: i2.value.trim().replace(/^ك\s*/, '') || null }); };
+    no.onclick = () => done(null); w.onclick = (e) => { if (e.target === w) done(null); };
+    [i1, i2].forEach((i) => (i.onkeydown = (e) => { if (e.key === 'Enter') ok.click(); if (e.key === 'Escape') done(null); }));
+    setTimeout(() => i1.focus(), 30);
+  });
+}
+async function pjCreate() {
+  const v = await pjDlg('مشروع جديد', 'هيبدأ بأرقام التحليل العام الحالية، وأي تعديل بعد كده بيبقى للمشروع ده بس.', '', PJ.bat, 'إنشاء واختيار البنود');
+  if (!v) return;
+  const base = PJ.stash || { o: PAE.dump(), n: PAnames, p: PAtx, h: PAhid };
+  const { data, error } = await sb.from('pa_projects').insert({ name: v.name, battalion: v.battalion, items: [], ov: base.o, names: base.n, tx: base.p, hid: base.h }).select('id').single();
+  if (error) return alert('تعذّر إنشاء المشروع');
+  await pjOpen(data.id, true);
+}
+async function pjOpen(id, pick) {
+  const { data, error } = await sb.from('pa_projects').select('*').eq('id', id).single();
+  if (error || !data) return alert('تعذّر فتح المشروع');
+  pjFlush();
+  if (!PJ.stash) PJ.stash = { o: PAE.dump(), n: PAnames, p: PAtx, h: PAhid };
+  if (!PA_BASE) PA_BASE = PA.sheets;
+  const copies = (data.extra && data.extra.copies) || [];
+  PA.sheets = PA_BASE.concat(copies.map((c, k) => pjBuildCopy(c, k))); PAE = PAEngine(PA.sheets); PAE.load(data.ov || []); PJX = null;
+  PAnames = data.names || {}; PAtx = data.tx || {}; PAhid = data.hid || {};
+  data.items = data.items || []; data.basics = data.basics || {}; data.qty = data.qty || {}; data.extra = data.extra || {};
+  PJ.cur = data; PAsel = null; pjApplyBasics(); paUndoReset();
+  paNav($('paQ').value);
+  const its = paItems();
+  if (its.length) pjBOQ(); else pjEmpty();
+  if (pick || !its.length) pjWizard();
+}
+function pjEmpty() {
+  PAcur = null;
+  const m = $('paMain'); m.textContent = '';
+  const hero = pjEl('div', 'hero2'), hl = pjEl('div');
+  hl.append(pjEl('span', 'chip', pjBatLabel(PJ.cur.battalion)), pjEl('h2', '', PJ.cur.name), pjEl('p', '', 'المشروع لسه مفيهوش بنود. اختار البنود اللي تخص المشروع ده.'));
+  const hb = pjEl('div', 'hb'), b = pjEl('button', '', 'اختار البنود'); b.type = 'button'; b.onclick = pjWizard; hb.appendChild(b);
+  hero.append(hl, hb); m.appendChild(hero);
+}
+function pjSaveSoon() { clearTimeout(PJ.saveT); PJ.saveT = setTimeout(pjFlush, 700); }
+function pjFlush() {
+  if (!PJ.saveT || !PJ.cur) { clearTimeout(PJ.saveT); PJ.saveT = null; return; }
+  clearTimeout(PJ.saveT); PJ.saveT = null;
+  const p = PJ.cur, row = { ov: PAE.dump(), names: PAnames, tx: PAtx, hid: PAhid, basics: p.basics || {}, qty: p.qty || {}, updated_at: new Date().toISOString() };
+  sb.from('pa_projects').update(row).eq('id', p.id).then(({ error }) => { if (error) console.warn('pa_projects save', error); });
+}
+async function pjExit(toList) {
+  pjFlush();
+  if (PA_BASE && PA.sheets !== PA_BASE) { PA.sheets = PA_BASE; PAE = PAEngine(PA.sheets); PJX = null; }
+  if (PJ.stash) { PAE.resetAll(); PAE.load(PJ.stash.o); PAnames = PJ.stash.n; PAtx = PJ.stash.p; PAhid = PJ.stash.h; }
+  PJ.cur = null; PJ.stash = null; PAsel = null; paUndoReset();
+  if (toList) return pjList();
+  paNav($('paQ').value);
+}
+async function pjEdit() {
+  const p = PJ.cur; if (!p) return;
+  const v = await pjDlg('تعديل المشروع', '', p.name, p.battalion, 'حفظ');
+  if (!v) return;
+  const { error } = await sb.from('pa_projects').update({ name: v.name, battalion: v.battalion, updated_at: new Date().toISOString() }).eq('id', p.id);
+  if (error) return alert('تعذّر الحفظ');
+  p.name = v.name; p.battalion = v.battalion; paNav($('paQ').value);
+  if (PAcur == null) pjEmpty();
+}
+function pjPick() {
+  const p = PJ.cur; if (!p) return;
+  const sel = new Set(p.items), all = pjAllItems();
+  const w = pjEl('div', 'pjm'), bx = pjEl('div', 'bx'), hd = pjEl('div', 'hd'), bd = pjEl('div', 'bd'), ft = pjEl('div', 'ft');
+  hd.append(pjEl('b', '', 'بنود مشروع «' + p.name + '»'), pjEl('small', '', 'علّم على البنود اللي تخص المشروع، وهي بس اللي هتظهر في القايمة.'));
+  const q = pjEl('input'); q.type = 'search'; q.placeholder = 'بحث في البنود…';
+  const tl = pjEl('div', 'tl'), sa = pjEl('button', '', 'اختار الظاهر'), sn = pjEl('button', '', 'شيل الظاهر'), cnt = pjEl('span', 'cnt');
+  sa.type = sn.type = 'button'; tl.append(sa, sn, cnt);
+  const list = pjEl('div');
+  hd.append(q, tl); bx.append(hd, bd, ft); bd.appendChild(list);
+  const upd = () => { cnt.textContent = sel.size + ' بند مختار'; };
+  let vis = [];
+  const draw = () => {
+    list.textContent = ''; vis = []; let last = null; const nq = q.value.trim();
+    all.forEach((it) => {
+      if (nq && !(it.t + ' ' + it.g).includes(nq)) return;
+      vis.push(it.k);
+      if (it.g !== last) { list.appendChild(pjEl('h5', '', it.g)); last = it.g; }
+      const lb = pjEl('label', 'it'), cb = pjEl('input'); cb.type = 'checkbox'; cb.checked = sel.has(it.k);
+      cb.onchange = () => { if (cb.checked) sel.add(it.k); else sel.delete(it.k); upd(); };
+      lb.append(cb, pjEl('span', '', it.t)); list.appendChild(lb);
+    });
+    if (!vis.length) list.appendChild(pjEl('div', 'cnt', 'مفيش بنود بالاسم ده'));
+    upd();
+  };
+  q.oninput = draw;
+  sa.onclick = () => { vis.forEach((k) => sel.add(k)); draw(); };
+  sn.onclick = () => { vis.forEach((k) => sel.delete(k)); draw(); };
+  const ok = pjEl('button', 'ok', 'حفظ البنود'), no = pjEl('button', 'no', 'إلغاء'); ok.type = no.type = 'button';
+  ft.append(ok, no); w.appendChild(bx); document.body.appendChild(w);
+  const close = () => w.remove();
+  no.onclick = close; w.onclick = (e) => { if (e.target === w) close(); };
+  ok.onclick = async () => {
+    const items = all.map((it) => it.k).filter((k) => sel.has(k));
+    ok.disabled = true;
+    const { error } = await sb.from('pa_projects').update({ items, updated_at: new Date().toISOString() }).eq('id', p.id);
+    ok.disabled = false;
+    if (error) return alert('تعذّر حفظ البنود');
+    p.items = items; close();
+    paNav($('paQ').value);
+    const its = paItems();
+    if (!its.length) return pjEmpty();
+    pjBOQ();
+  };
+  draw(); setTimeout(() => q.focus(), 30);
+}
+addEventListener('beforeunload', pjFlush);
+
+/* ===== نسخ بند + إضافة معدات للنسخة (جوه المشروع) =====
+   النسخة شيت كامل زي الأصلي بأرقامه المستقلة. المعدة المضافة بتتعمل كصف جديد بنفس معادلات صف المعدة اللي قبلها،
+   وبتتضاف لإجمالي تكلفة البند في نفس الجدول. */
+let PA_BASE = null;
+const PJ_ROW0 = 2000;
+function pjRefShift(f, r, nr) { return f.replace(/(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(])/g, (m, a, L, b, n) => (+n === r ? a + L + b + nr : m)); }
+function pjRowInfo(sh, r) {
+  // من صف معدة: عمود العدد، اليومية، ومعدل الإنتاج
+  const row = sh.rows.find((x) => x[1].some((c) => c[4] === r)); if (!row) return null;
+  const cells = row[1].filter((c) => c[4] === r), at = (col) => cells.find((c) => c[5] === col);
+  const ref = (s) => { const m = /^\$?([A-Z]{1,3})\$?(\d+)$/.exec(s); if (!m) return null; let n = 0; for (const ch of m[1]) n = n * 26 + ch.charCodeAt(0) - 64; return [+m[2], n]; };
+  let rate = null, cnt = null, prod = null, lab = cells.find((c) => typeof c[0] === 'string' && !c[6]);
+  cells.forEach((c) => {
+    if (!c[6]) return;
+    let m = /^=?\s*(\$?[A-Z]{1,3}\$?\d+)\s*\*\s*(\$?[A-Z]{1,3}\$?\d+)\s*$/.exec(c[6]);
+    if (m && rate == null) { const a = ref(m[1]), b = ref(m[2]); if (a && b && a[0] === r && b[0] === r) { const ca = at(a[1]), cb = at(b[1]); if (ca && cb && typeof ca[0] === 'number' && typeof cb[0] === 'number') { if (ca[0] >= cb[0]) { rate = a[1]; cnt = b[1]; } else { rate = b[1]; cnt = a[1]; } } } }
+    m = /^=?\s*(\$?[A-Z]{1,3}\$?\d+)\s*\/\s*(\$?[A-Z]{1,3}\$?\d+)\s*$/.exec(c[6]);
+    if (m && prod == null) { const b = ref(m[2]); if (b && b[0] === r && at(b[1]) && !at(b[1])[6]) prod = b[1]; }
+  });
+  return { row, cells, lab: lab ? lab[5] : 1, rate, cnt, prod };
+}
+function pjBuildCopy(c, k) {
+  const base = PA_BASE[c.base], sh = JSON.parse(JSON.stringify(base));
+  sh.name = (base.name || base.title) + ' #' + (k + 1); sh.title = c.name; sh.copyOf = c.base; sh.copyKey = c.key; sh.copyDel = !!c.del;
+  (c.eq || []).forEach((e, j) => {
+    const info = pjRowInfo(sh, e.after); if (!info) return;
+    const nr = PJ_ROW0 + j + 1, r = e.after;
+    const nc = info.cells.map((cl) => { const x = cl.slice(); x[4] = nr; if (x[6]) x[6] = pjRefShift(x[6], r, nr); return x; });
+    nc.forEach((x) => { if (x[5] === info.lab) x[0] = e.label; else if (x[5] === info.cnt) x[0] = +e.n; else if (x[5] === info.rate) x[0] = +e.rate; else if (x[5] === info.prod) x[0] = +e.prod; else if (!x[6] && typeof x[0] === 'string' && x[5] !== info.lab) x[0] = ''; });
+    const at = sh.rows.indexOf(info.row);
+    // بعد آخر صف متضاف بعد نفس الصف
+    let pos = at + 1; while (pos < sh.rows.length && sh.rows[pos].pjAdd === r) pos++;
+    const newRow = [info.row[0], nc]; newRow.pjAdd = r; sh.rows.splice(pos, 0, newRow);
+    // الإجمالي: أول صف بعد كده فيه معادلة بتشاور على صف المعدة (مباشرة أو في مدى)
+    const covers = (f, L) => new RegExp('(^|[^A-Z$])\\$?' + L + '\\$?' + r + '(?!\\d)').test(f) || [...f.matchAll(/\$?([A-Z]{1,3})\$?(\d+):\$?([A-Z]{1,3})\$?(\d+)/g)].some((m) => m[1] === L && +m[2] <= r && +m[4] >= r);
+    const colL = (n) => { let s = ''; while (n > 0) { const mm = (n - 1) % 26; s = String.fromCharCode(65 + mm) + s; n = Math.floor((n - 1) / 26); } return s; };
+    for (let i = pos + 1; i < sh.rows.length; i++) {
+      const rw = sh.rows[i]; if (rw.pjAdd != null) continue;
+      let hit = false;
+      rw[1].forEach((cl) => { if (!cl[6]) return; const L = colL(cl[5]); if (covers(cl[6], L) && !cl[6].includes(L + nr)) { cl[6] = '(' + cl[6] + ')+' + L + nr; hit = true; } });
+      if (hit) break;
+    }
+  });
+  return sh;
+}
+function pjRebuild() {
+  if (!PA_BASE) PA_BASE = PA.sheets;
+  const ov = PAE.dump(), copies = (PJ.cur && PJ.cur.extra && PJ.cur.extra.copies) || [];
+  PA.sheets = PA_BASE.concat(copies.map((c, k) => pjBuildCopy(c, k)));
+  PAE = PAEngine(PA.sheets); PAE.load(ov); PJX = null;
+}
+function pjRestoreBase() { if (PA_BASE && PA.sheets !== PA_BASE) { const ov = PAE.dump().slice(0, PA_BASE.length); PA.sheets = PA_BASE; PAE = PAEngine(PA.sheets); PAE.load(ov); PJX = null; } }
+async function pjSaveExtra() {
+  const p = PJ.cur; const { error } = await sb.from('pa_projects').update({ extra: p.extra, items: p.items, ov: PAE.dump(), updated_at: new Date().toISOString() }).eq('id', p.id);
+  if (error) alert('تعذّر الحفظ');
+}
+function pjSheetTools(it) {
+  if (!PJ.cur || !it || it.safety || it.tpl || (PA.sheets[it.i] && PA.sheets[it.i].grp === PJ_SELFG)) return;
+  const hb = $('paMain').querySelector('.hero2 .hb'); if (!hb) return;
+  const si = it.i, sh = PA.sheets[si], isCopy = sh.copyKey != null;
+  const mk = (t, f, ttl) => { const x = pjEl('button', '', t); x.type = 'button'; x.title = ttl || ''; x.style.marginInlineStart = '6px'; x.onclick = f; hb.appendChild(x); return x; };
+  mk('⧉ نسخة من البند', () => pjCopyItem(si), 'اعمل نسخة من البند ده في المشروع تعدّل فيها وتزود معدات');
+  if (!isCopy) mk('+ إضافة معدة', () => pjEqDirect(si), 'زوّد معدة في البند ده (في المشروع ده بس — التحليل العام زي ما هو)');
+  if (isCopy) {
+    mk('+ إضافة معدة', () => pjAddEq(si), 'زوّد معدة في البند ده');
+    mk('حذف النسخة', () => pjDelCopy(si));
+    const c = PJ.cur.extra.copies.find((x) => x.key === sh.copyKey);
+    if (c && c.eq && c.eq.length) {
+      const box = pjEl('div', 'pjeqs'); box.appendChild(pjEl('span', '', 'المعدات المضافة:'));
+      c.eq.forEach((e, j) => { const ch = pjEl('span', 'chip2', e.label + ' — ' + e.n + ' × ' + e.rate + ' ÷ ' + e.prod + ' '); const x = pjEl('button', '', '✕'); x.type = 'button'; x.title = 'شيل المعدة دي'; x.onclick = async () => { if (!confirm('شيل «' + e.label + '» من النسخة؟')) return; c.eq.splice(j, 1); pjRebuild(); await pjSaveExtra(); paUndoReset(); paShow(it); }; ch.appendChild(x); box.appendChild(ch); });
+      hb.parentNode.appendChild(box);
+    }
+  }
+}
+function pjMakeCopy(si, name) {
+  const p = PJ.cur; p.extra = p.extra || {}; p.extra.copies = p.extra.copies || [];
+  const base = PA.sheets[si].copyOf != null ? PA.sheets[si].copyOf : si;
+  p.extra.copies.push({ key: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), base, name, eq: [] });
+  const ov = PAE.dump(); pjRebuild();
+  const ni = PA.sheets.length - 1;
+  if (ov[base]) { const d = PAE.dump(); d[ni] = JSON.parse(JSON.stringify(ov[base])); PAE.resetAll(); PAE.load(d); }
+  PAnames[ni] = name;
+  return ni;
+}
+// نسخة تانية من نفس البند في الموازنة (بنفس أرقامه، وليها كمية لوحدها)
+async function pjDupItem(si, nm) {
+  const p = PJ.cur; p.extra = p.extra || {}; p.extra.copies = p.extra.copies || [];
+  const base = PA.sheets[si].copyOf != null ? PA.sheets[si].copyOf : si;
+  const src = PA.sheets[si].copyKey != null ? p.extra.copies.find((x) => x.key === PA.sheets[si].copyKey) : null;
+  if (!nm) { const t = (PAnames[si] || PA.sheets[si].title.trim()).replace(/\s*\(\d+\)$/, ''); let n = 2; const used = new Set(p.items.map((x) => (x < PJ_SAF ? PAnames[x] || PA.sheets[x].title.trim() : ''))); while (used.has(t + ' (' + n + ')')) n++; nm = t + ' (' + n + ')'; }
+  const key = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  p.extra.copies.push({ key, base, name: nm, eq: src ? JSON.parse(JSON.stringify(src.eq || [])) : [] });
+  const ov = PAE.dump(); pjRebuild();
+  const ni = PA.sheets.length - 1;
+  if (ov[si]) { const d = PAE.dump(); d[ni] = JSON.parse(JSON.stringify(ov[si])); PAE.resetAll(); PAE.load(d); }
+  const at = p.items.indexOf(si); p.items.splice(at < 0 ? p.items.length : at + 1, 0, ni);
+  PAnames[ni] = nm;
+  const b = p.basics = p.basics || {}; if (b.sec && b.sec[si]) { b.sec[ni] = b.sec[si]; } if (b.kind && b.kind[si]) { b.kind[ni] = b.kind[si]; } if (b.dist && b.dist[si] != null) b.dist[ni] = b.dist[si];
+  if (b.wiz && b.wiz.secs) b.wiz.secs.forEach((sx) => { const j = sx.items.indexOf(si); if (j >= 0) sx.items.splice(j + 1, 0, ni); });
+  await pjSaveExtra(); paSave(); paUndoReset();
+  return ni;
+}
+async function pjCopyItem(si) {
+  const p = PJ.cur; p.extra = p.extra || {}; p.extra.copies = p.extra.copies || [];
+  const base = PA.sheets[si].copyOf != null ? PA.sheets[si].copyOf : si;
+  const nm = prompt('اسم النسخة:', (PAnames[si] || PA.sheets[si].title.trim()) + ' (2)'); if (!nm || !nm.trim()) return;
+  const key = 'c' + Date.now().toString(36);
+  const src = PA.sheets[si].copyKey != null ? p.extra.copies.find((x) => x.key === PA.sheets[si].copyKey) : null;
+  p.extra.copies.push({ key, base, name: nm.trim(), eq: src ? JSON.parse(JSON.stringify(src.eq || [])) : [] });
+  const ov = PAE.dump(); pjRebuild();
+  const ni = PA.sheets.length - 1;
+  // النسخة بتبدأ بنفس الأرقام اللي في البند اللي اتنسخ منه
+  if (ov[si]) { const d = PAE.dump(); d[ni] = JSON.parse(JSON.stringify(ov[si])); PAE.resetAll(); PAE.load(d); }
+  const at = p.items.indexOf(si); p.items.splice(at < 0 ? p.items.length : at + 1, 0, ni);
+  PAnames[ni] = nm.trim();
+  { const b = p.basics = p.basics || {}; if (b.sec && b.sec[si]) b.sec[ni] = b.sec[si]; if (b.wiz && b.wiz.secs) b.wiz.secs.forEach((sx) => { const j = sx.items.indexOf(si); if (j >= 0) sx.items.splice(j + 1, 0, ni); }); }
+  await pjSaveExtra(); paSave(); paUndoReset();
+  paNav($('paQ').value); const x = paItems().find((y) => !y.safety && y.i === ni); if (x) paShow(x);
+}
+// إضافة معدة لبند أصلي على طول: البند بيتبدّل في المشروع بنسخة بنفس الاسم والكمية والأرقام، وبعدين تختار المعدة
+async function pjEqDirect(si) {
+  const p = PJ.cur; if (!p) return;
+  { const X = pjScan(); const has = Object.values(X.eq).some((e) => e.cells.some(([s0, r]) => s0 === si && r < PJ_ROW0)); if (!has) return alert('البند ده مفيهوش جدول معدات أقدر أزود فيه.'); }
+  p.extra = p.extra || {}; p.extra.copies = p.extra.copies || []; p.extra.swap = p.extra.swap || {};
+  const nm = PAnames[si] || PA.sheets[si].title.trim(), key = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  p.extra.copies.push({ key, base: si, name: nm, eq: [] });
+  const ov = PAE.dump(); pjRebuild();
+  const ni = PA.sheets.length - 1;
+  if (ov[si]) { const d = PAE.dump(); d[ni] = JSON.parse(JSON.stringify(ov[si])); PAE.resetAll(); PAE.load(d); }
+  PAnames[ni] = nm;
+  const at = p.items.indexOf(si); if (at >= 0) p.items[at] = ni; else p.items.push(ni);
+  if (p.qty && p.qty[si] != null) { p.qty[ni] = p.qty[si]; delete p.qty[si]; }
+  const b = p.basics = p.basics || {};
+  ['qd', 'pr', 'tq', 'rg', 'desc', 'note', 'sec'].forEach((f) => { if (b[f] && b[f][si] != null) { b[f][ni] = b[f][si]; delete b[f][si]; } });
+  if (b.wiz && b.wiz.secs) b.wiz.secs.forEach((sx) => { const j = sx.items.indexOf(si); if (j >= 0) sx.items[j] = ni; });
+  p.extra.swap[si] = key; // «تحديث الكميات من الحصر» يروح للنسخة دي مش للأصل
+  await pjSaveExtra(); paSave(); paUndoReset();
+  paNav($('paQ').value); const x = paItems().find((y) => !y.safety && y.i === ni); if (x) paShow(x);
+  pjAddEq(ni);
+}
+async function pjDelCopy(si) {
+  const p = PJ.cur, key = PA.sheets[si].copyKey; if (!confirm('حذف النسخة «' + (PAnames[si] || PA.sheets[si].title) + '»؟')) return;
+  const c = p.extra.copies.find((x) => x.key === key); if (c) c.del = true;   // بتفضل في مكانها عشان أرقام الشيتات ما تتلخبطش
+  p.items = p.items.filter((x) => x !== si);
+  await pjSaveExtra(); paUndoReset(); paNav($('paQ').value);
+  const its = paItems(); if (its.length) paShow(its[0]); else pjEmpty();
+}
+function pjAddEq(si) {
+  const p = PJ.cur, sh = PA.sheets[si], c = p.extra.copies.find((x) => x.key === sh.copyKey); if (!c) return;
+  const X = pjScan();
+  const rowsEq = []; Object.values(X.eq).forEach((e) => e.cells.forEach(([s, r]) => { if (s === si && r < PJ_ROW0) rowsEq.push({ r, name: e.name }); }));
+  rowsEq.sort((a, b) => a.r - b.r);
+  if (!rowsEq.length) return alert('البند ده مفيهوش جدول معدات أقدر أزود فيه.');
+  // كل المعدات الموجودة في الشيتات بأرقامها: العدد واليومية ومعدل الإنتاج زي ما هي في البند اللي جاية منه
+  const vars = new Map();
+  Object.values(X.eq).forEach((e) => e.cells.forEach(([s, r]) => {
+    if (r >= PJ_ROW0 || PA.sheets[s].copyKey != null) return;
+    const inf = pjRowInfo(PA.sheets[s], r); if (!inf || inf.prod == null) return;
+    const v = (col) => { const x = inf.cells.find((cl) => cl[5] === col); return x ? PAE.get(s, r, col) : null; };
+    const n = v(inf.cnt), rate = v(inf.rate), prod = v(inf.prod);
+    if (![n, rate, prod].every((x) => typeof x === 'number' && x > 0)) return;
+    const k = e.name + '|' + n + '|' + rate + '|' + prod;
+    const o = vars.get(k) || { label: e.name, n, rate, prod, src: [] };
+    o.src.push(PAnames[s] || PA.sheets[s].title.trim()); vars.set(k, o);
+  }));
+  const list = [...vars.values()].sort((a, b) => a.label.localeCompare(b.label, 'ar') || a.prod - b.prod);
+  const w = pjEl('div', 'pjm'), bx = pjEl('div', 'bx'), hd = pjEl('div', 'hd'), bd = pjEl('div', 'bd'), ft = pjEl('div', 'ft');
+  hd.append(pjEl('b', '', 'إضافة معدة لـ «' + (PAnames[si] || sh.title) + '»'), pjEl('small', '', 'اختار المعدة وهتتضاف بنفس العدد واليومية ومعدل الإنتاج اللي في البند اللي جاية منه.'));
+  const af = pjEl('select'); af.style.cssText = 'width:100%;border:1px solid #cbd2db;border-radius:10px;padding:8px 12px;font:inherit;margin:8px 0 4px';
+  rowsEq.forEach((x) => { const o = pjEl('option', '', 'تتحط بعد «' + x.name + '»'); o.value = x.r; af.appendChild(o); }); af.value = rowsEq[rowsEq.length - 1].r;
+  const q = pjEl('input'); q.type = 'search'; q.placeholder = 'بحث باسم المعدة…'; q.style.marginTop = '6px';
+  hd.append(af, q);
+  const box = pjEl('div'); bd.appendChild(box);
+  const fmt = (x) => Number(x).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const draw = () => {
+    box.textContent = ''; const nq = pjNorm(q.value);
+    const l = list.filter((o) => !nq || pjNorm(o.label + ' ' + o.src.join(' ')).includes(nq));
+    if (!l.length) box.appendChild(pjEl('div', 'cnt', 'مفيش معدة بالاسم ده'));
+    l.forEach((o) => {
+      const it = pjEl('button', 'pjeqo'); it.type = 'button';
+      it.appendChild(pjEl('b', '', o.label));
+      it.appendChild(pjEl('span', '', 'العدد ' + fmt(o.n) + ' · اليومية ' + fmt(o.rate) + ' · المعدل ' + fmt(o.prod)));
+      it.appendChild(pjEl('small', '', 'من: ' + [...new Set(o.src)].slice(0, 3).join('، ') + (new Set(o.src).size > 3 ? '…' : '')));
+      it.onclick = async () => {
+        c.eq = c.eq || []; c.eq.push({ label: o.label, n: o.n, rate: o.rate, prod: o.prod, after: +af.value }); w.remove();
+        pjRebuild(); await pjSaveExtra(); paSave(); paUndoReset();
+        const x = paItems().find((y) => !y.safety && y.i === si); if (x) paShow(x);
+      };
+      box.appendChild(it);
+    });
+  };
+  q.oninput = draw;
+  const no = pjEl('button', 'no', 'إلغاء'); no.type = 'button'; ft.appendChild(no);
+  bx.append(hd, bd, ft); w.appendChild(bx); document.body.appendChild(w);
+  no.onclick = () => w.remove(); w.onclick = (e) => { if (e.target === w) w.remove(); };
+  draw(); setTimeout(() => q.focus(), 30);
+}
+
+/* ===== اختيار البنود خطوة بخطوة: الأقسام الرئيسية (أولاً، ثانياً…) وتحت كل قسم بنوده الفرعية ===== */
+const PJ_ORD2 = ['أولاً', 'ثانياً', 'ثالثاً', 'رابعاً', 'خامساً', 'سادساً', 'سابعاً', 'ثامناً', 'تاسعاً', 'عاشراً', 'حادي عشر', 'ثاني عشر', 'ثالث عشر', 'رابع عشر', 'خامس عشر'];
+const PJ_KINDS = { co: 'أعمال منفذة بالشركات ( تشغيلات لدي الغير )', self: 'أعمال الذاتي' };
+// حالة الاختيار: لكل نوع أعمال (شركات / ذاتي) أقسامه الرئيسية وبنوده الفرعية لوحده
+function pjWizState() {
+  const p = PJ.cur, b = p.basics = p.basics || {};
+  if (b.wiz2 && b.wiz2.t) return b.wiz2;
+  const W = { works: [], t: { co: { n: null, secs: [] }, self: { n: null, secs: [] } } };
+  // من الشكل القديم (نوع واحد) أو من بنود موجودة
+  const k0 = b.works === 'self' ? 'self' : 'co';
+  if (b.wiz && Array.isArray(b.wiz.secs) && b.wiz.secs.length) { W.t[k0] = { n: b.wiz.n || b.wiz.secs.length, secs: b.wiz.secs }; W.works = [k0]; }
+  else if (p.items.length) {
+    const order = b.secOrder || [], secs = [];
+    p.items.forEach((si) => { if (si < 0) return; const n = (b.sec && b.sec[si]) || pjAutoSec(si); let g = secs.find((x) => x.name === n); if (!g) secs.push(g = { name: n, items: [], done: true }); g.items.push(si); });
+    secs.sort((a, c) => ((order.indexOf(a.name) + 1) || 99) - ((order.indexOf(c.name) + 1) || 99));
+    W.t[k0] = { n: secs.length, secs }; W.works = [k0];
+  }
+  return (b.wiz2 = W);
+}
+function pjWizard() {
+  const p = PJ.cur; if (!p) return;
+  // لما الصفحة بتترسم تاني بعد اختيار بند: نفضل في نفس المكان ونفس البحث
+  const mm = $('paMain'), again = PJ.view === 'wiz';
+  const keep = again ? { y: mm.scrollTop, ly: (mm.querySelector('.pjwpl') || {}).scrollTop || 0, q: (mm.querySelector('.pjwp input') || {}).value || '', a: [...mm.querySelectorAll('.pjws')].findIndex((x) => x.classList.contains('act')) } : null;
+  PJ.view = 'wiz';
+  setTimeout(() => { if (!keep || PJ.view !== 'wiz') return; const same = [...mm.querySelectorAll('.pjws')].findIndex((x) => x.classList.contains('act')) === keep.a; if (!same) { mm.scrollTop = keep.y; return; } const qi = mm.querySelector('.pjwp input'); if (qi && keep.q && !qi.value) { qi.value = keep.q; qi.dispatchEvent(new Event('input')); } const l = mm.querySelector('.pjwpl'); if (l) l.scrollTop = keep.ly; mm.scrollTop = keep.y; }, 0);
+  const W = pjWizState();
+  const m = pjHero(pjBatLabel(p.battalion) + ' — ' + p.name, 'اختيار البنود', 'ضيف الأعمال (شركات و/أو ذاتي)، وجوه كل واحدة حدد أقسامها الرئيسية وبنودها الفرعية.', p.items.length ? [['الموازنة ←', pjBOQ]] : []);
+  const save = () => { paSave(); };
+  // ٠) إضافة أعمال
+  const q0 = pjEl('div', 'pjcard pjwq');
+  q0.appendChild(pjEl('h3', '', 'إضافة أعمال'));
+  q0.appendChild(pjEl('div', 'pjh2', 'اختار الأعمال اللي في المشروع: شركات بس، أو ذاتي بس، أو الاتنين. كل واحدة ليها أقسامها وبنودها.'));
+  const sg0 = pjEl('div', 'pjkinds');
+  ['co', 'self'].forEach((kd) => {
+    const on = W.works.includes(kd), x = pjEl('button', 'pjkind' + (on ? ' on' : ''), (on ? '✓ ' : '+ ') + PJ_KINDS[kd]); x.type = 'button';
+    x.onclick = () => {
+      if (on) {
+        if (W.t[kd].secs.some((s) => s.items.length) && !confirm('هتشيل «' + PJ_KINDS[kd] + '» بكل أقسامها وبنودها. تكمّل؟')) return;
+        W.works = W.works.filter((z) => z !== kd); W.t[kd] = { n: null, secs: [] };
+      } else { W.works.push(kd); W.works.sort((a, c) => (a === 'co' ? -1 : 1)); }
+      save(); pjWizard();
+    };
+    sg0.appendChild(x);
+  });
+  q0.appendChild(sg0); m.appendChild(q0);
+  if (!W.works.length) return;
+  const baseOf = (si) => (si >= PJ_SAF ? PJ_SAF + pjSafIdx(si) : PA.sheets[si] && PA.sheets[si].copyOf != null ? PA.sheets[si].copyOf : si);
+  const allSecs = () => W.works.flatMap((kd) => W.t[kd].secs);
+  const cnt = new Map(); allSecs().forEach((s) => s.items.forEach((si) => { const b0 = baseOf(si); cnt.set(b0, (cnt.get(b0) || 0) + 1); }));
+  const all = pjAllItems().filter((it) => it.k >= 0 && PA.sheets[it.k].copyKey == null).concat((PA.items || []).map((x, i) => ({ g: 'أعمال الأمن والسلامة (مايو 2026) — ' + x.cat, t: x.t, k: PJ_SAF + i })));
+  // النوع الشغال دلوقتي = أول نوع لسه ما خلصش
+  const actKind = W.works.find((kd) => !W.t[kd].n || W.t[kd].secs.some((s) => !s.done));
+  W.works.forEach((kd) => {
+    const T = W.t[kd];
+    const band = pjEl('div', 'pjkband' + (kd === actKind ? ' act' : '')); band.appendChild(pjEl('span', '', PJ_KINDS[kd]));
+    if (T.n && T.secs.every((s) => s.done)) band.appendChild(pjEl('small', '', '✓ ' + T.secs.length + ' قسم'));
+    m.appendChild(band);
+    // ١) كام قسم رئيسي؟
+    if (kd === actKind || T.n) {
+      const q1 = pjEl('div', 'pjcard pjwq');
+      q1.appendChild(pjEl('h3', '', 'كام قسم رئيسي في ' + PJ_KINDS[kd] + '؟'));
+      const r1 = pjEl('div', 'pjwrow'), ni = pjEl('input', 'pjin'); ni.type = 'number'; ni.min = 1; ni.max = 15; ni.value = T.n || ''; ni.placeholder = 'مثلاً 8'; ni.style.maxWidth = '120px';
+      const nb = pjEl('button', 'pjbtn on', T.n ? 'تحديث' : 'التالي'); nb.type = 'button';
+      r1.append(ni, nb); q1.appendChild(r1); m.appendChild(q1);
