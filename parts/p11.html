@@ -1,0 +1,521 @@
+  let t = String(n || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/(\d)([^\d\s.])/g, '$1 $2').replace(/([^\d\s.])(\d)/g, '$1 $2').replace(/[^ء-يa-z0-9.]+/g, ' ');
+  return t.split(' ').map((w) => w.replace(/^(وال|بال|لل|ال)(?=..)/, '').replace(/^و(?=...)/, '')).filter((w) => w && !HUB_STOP.has(w) && w !== 'كم');
+}
+function hubTokEq(a, b) {
+  if (a === b) return true; if (/\d/.test(a) || /\d/.test(b) || Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, e = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++e > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+  return e + (a.length - i) + (b.length - j) <= 1;
+}
+// كل كلمات الاسم الأقصر موجودة في التاني (مع تسامح حرف غلط) — والدرجة على قد التشابه
+function hubScore(a, b) {
+  const A = hubToks(a), B = hubToks(b); if (!A.length || !B.length) return 0;
+  const [S, L] = A.length <= B.length ? [A, B] : [B, A];
+  const used = new Set(); let hit = 0;
+  S.forEach((w) => { const k = L.findIndex((x, i) => !used.has(i) && hubTokEq(w, x)); if (k >= 0) { used.add(k); hit++; } });
+  if (hit < S.length || (S.length === 1 && S[0].length < 4)) return 0;
+  return hit / (A.length + B.length - hit);
+}
+// المشاريع القديمة (قبل تشغيل المنظومة) متتضافش لوحدها — الربط التلقائي للمشاريع الجديدة بس
+const HUB_FROM = '2026-11-28T16:45:00Z';
+async function hubAuto(hs, qps0, pps0, mzs) {
+  const fresh = (r) => !r.created_at || r.created_at >= HUB_FROM || hs.some((h) => h.qt_id === r.id || h.pa_id === r.id);
+  const qps = (qps0 || []).filter(fresh), pps = (pps0 || []).filter(fresh);
+  const hubs = hs.map((h) => ({ ...h })), ch = new Map(), qUp = [];
+  const best = (name, rows, taken) => { let b = null, bs = 0; rows.forEach((r) => { if (taken && taken.has(String(r.id))) return; const sc = hubScore(name, r.name); if (sc > bs) { bs = sc; b = r; } }); return b; };
+  const touch = (h, k, v) => { if (String(h[k] || '') === String(v || '')) return; h[k] = v; ch.set(h, true); };
+  // 1) الحصر: كل مشروع حصر ليه مشروع
+  const usedQ = new Set(hubs.map((h) => h.qt_id).filter(Boolean).map(String));
+  (qps || []).forEach((q) => {
+    if (usedQ.has(String(q.id))) return;
+    let h = best(q.name, hubs.filter((x) => !x.qt_id));
+    if (!h) { h = { name: q.name, qt_id: null, pa_id: null, mz_id: null, est_q: q.name, _new: true }; hubs.push(h); }
+    touch(h, 'qt_id', q.id); usedQ.add(String(q.id));
+  });
+  // 2) الموازنة: اللي الحصر مربوط بيها الأول، وبعدين بالاسم
+  const qBy = {}; (qps || []).forEach((q) => { qBy[q.id] = q; });
+  hubs.forEach((h) => { const q = h.qt_id && qBy[h.qt_id]; if (q && q.pa_id && (pps || []).some((p) => p.id === q.pa_id)) touch(h, 'pa_id', q.pa_id); });
+  const usedP = new Set(hubs.map((h) => h.pa_id).filter(Boolean).map(String));
+  (pps || []).forEach((p) => {
+    if (usedP.has(String(p.id))) return;
+    const h0 = best(p.name, hubs); if (h0 && h0.pa_id) return; // نسخة مكررة من موازنة مشروع مربوط خلاص
+    const mp = best(p.name, mzs || []); if (mp && hubs.some((x) => x.pa_id && (String(x.mz_id) === String(mp.id) || best(x.name, mzs || []) === mp))) return; // نفس المشروع باسم فيه غلطة
+    let h = best(p.name, hubs.filter((x) => !x.pa_id));
+    if (!h) { h = { name: p.name, qt_id: null, pa_id: null, mz_id: null, est_q: p.name, _new: true }; hubs.push(h); }
+    touch(h, 'pa_id', p.id); usedP.add(String(p.id));
+  });
+  // الحصر يتربط بنفس الموازنة (عشان «التسعير والموازنة» و«تحديث الكميات»)
+  hubs.forEach((h) => { const q = h.qt_id && qBy[h.qt_id]; if (q && h.pa_id && !q.pa_id) { q.pa_id = h.pa_id; qUp.push(q); } });
+  // 3) موقف المشروع (الموازنات) + كلمة البحث في المقايسات
+  const usedM = new Set(hubs.map((h) => h.mz_id).filter((x) => x != null).map(String));
+  hubs.forEach((h) => { if (h.mz_id == null) { const m = best(h.name, mzs || [], usedM); if (m) { touch(h, 'mz_id', m.id); usedM.add(String(m.id)); } } if (!h.est_q) touch(h, 'est_q', h.name); });
+  for (const h of hubs) {
+    if (h._new) { const { _new, ...row } = h; const { data } = await sb.from('hub_projects').insert(row).select('*').single(); if (data) Object.assign(h, data); delete h._new; }
+    else if (ch.has(h)) await sb.from('hub_projects').update({ qt_id: h.qt_id, pa_id: h.pa_id, mz_id: h.mz_id, est_q: h.est_q }).eq('id', h.id);
+  }
+  for (const q of qUp) await sb.from('qt_projects').update({ pa_id: q.pa_id }).eq('id', q.id);
+  return hubs.filter((h) => h.id);
+}
+async function hubHome() {
+  HUB.cur = null;
+  const m = qtMain('المشاريع');
+  const hero = pjEl('div', 'qhero'), hl = pjEl('div');
+  hl.append(pjEl('h2', '', 'المشاريع'), pjEl('p', '', 'كل مشروع مربوط لوحده بالحصر والموازنة والمقايسات وموقف المشروع — افتح المشروع تلاقي كل حاجة.'));
+  const nb = pjEl('button', 'qbtn on', '+ مشروع جديد'); nb.type = 'button'; nb.onclick = hubNew;
+  const sb2 = pjEl('button', 'qbtn', '📎 ربط شيتات الموازنات'); sb2.type = 'button'; sb2.title = 'اختار ملفات الإكسيل وكل ملف يتربط بالمشروع بتاعه في الموازنات'; sb2.onclick = mzBulk;
+  const hb0 = pjEl('div', 'hb'); hb0.append(nb, sb2);
+  hero.append(hl, hb0); m.appendChild(hero);
+  const grid = pjEl('div', 'qgrid'); grid.appendChild(pjEl('div', 'qempty', 'جاري التحميل…')); m.appendChild(grid);
+  const [{ data: hs, error }, { data: qps }, { data: pps }, { data: mzs }] = await Promise.all([
+    sb.from('hub_projects').select('*').order('created_at', { ascending: false }),
+    IS_QT ? sb.from('qt_projects').select('id,name,pa_id,created_at') : Promise.resolve({ data: [] }),
+    sb.from('pa_projects').select('id,name,created_at'),
+    sb.from('mz_projects').select('id,name,battalion').order('sort_order'),
+  ]);
+  grid.textContent = '';
+  if (error) { grid.appendChild(pjEl('div', 'qempty', 'تعذّر تحميل المشاريع.')); return; }
+  let list = hs || [];
+  try { list = await hubAuto(list, qps, pps, mzs); } catch (e) { /* الربط التلقائي اختياري */ }
+  HUB.list = list.sort((x, y) => String(x.name).localeCompare(String(y.name), 'ar'));
+  if (!HUB.list.length) grid.appendChild(pjEl('div', 'qempty', 'لسه مفيش مشاريع. دوس «+ مشروع جديد».'));
+  HUB.list.forEach((h) => { const c = pjEl('button', 'qproj'); c.type = 'button'; c.appendChild(pjEl('b', '', h.name)); c.onclick = () => hubOpen(h.id); grid.appendChild(c); });
+}
+// ===== ربط شيتات الموازنات بمشاريع «الموازنات» مرة واحدة =====
+// بيقرا عنوان أول شيت من الملف نفسه (xlsx = zip) عشان المطابقة تبقى أدق
+async function xlsxTitle(file) {
+  try {
+    const b = new Uint8Array(await file.arrayBuffer()), dv = new DataView(b.buffer), td = new TextDecoder(), got = {};
+    let e = b.length - 22; while (e > 0 && dv.getUint32(e, true) !== 0x06054b50) e--; if (e <= 0) return '';
+    let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true);
+    for (let i = 0; i < n; i++) {
+      const meth = dv.getUint16(p + 10, true), cs = dv.getUint32(p + 20, true), fl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+      const name = td.decode(b.subarray(p + 46, p + 46 + fl)); p += 46 + fl + xl + cl;
+      if (name !== 'xl/sharedStrings.xml' && name !== 'xl/worksheets/sheet1.xml') continue;
+      const st = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = b.subarray(st, st + cs);
+      got[name] = meth === 0 ? td.decode(raw) : await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    }
+    const ss = [...(got['xl/sharedStrings.xml'] || '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => [...m[1].matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map((x) => x[1]).join(''));
+    // أول نصوص في أول شيت (العنوان عادة)
+    const idx = [...(got['xl/worksheets/sheet1.xml'] || '').slice(0, 60000).matchAll(/<c [^>]*t="s"[^>]*>\s*<v>(\d+)<\/v>/g)].slice(0, 1).map((m) => ss[+m[1]] || '');
+    return (idx.length ? idx : ss.slice(0, 3)).join(' ').replace(/&amp;/g, '&');
+  } catch (e) { return ''; }
+}
+function mzNorm(t) {
+  return String(t || '').replace(/\.(xlsx|xlsm|xls|xlsb|csv)$/i, '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).toLowerCase()
+    .replace(/\d{1,2}[-/]\d{1,2}[-/]\d{2,4}/g, ' ').replace(/(\d)([\u0600-\u06FF])/g, '$1 $2').replace(/([\u0600-\u06FF])(\d)/g, '$1 $2').replace(/([a-z])0+(\d)/g, '$1$2').replace(/[()\-+_,،:]/g, ' ');
+}
+const MZ_STOP = new Set(['موازنه', 'تقديريه', 'لاعمال', 'اعمال', 'لمشروع', 'مشروع', 'اجماليه', 'ذاتي', 'طريق', 'طرق', 'بطول', 'كم', 'متر', 'خاصه', 'اداره', 'مسعره', 'منطقه', 'بنود', 'الاعمال', 'تطوير', 'انشاء']);
+const mzToks = (t) => mzNorm(t).split(/\s+/).map((w) => w.replace(/^(و?ب?ال|لل)(?=..)/, '').replace(/^اجماليه(ل?مشروع)?$/, '')).filter((w) => (w.length >= 2 || /\d/.test(w)) && !MZ_STOP.has(w));
+function mzMatch(text, P) {
+  const a = new Set(mzToks(text)); if (!a.size) return [];
+  // الدرجة = نص (كلمات المشروع اللي في الملف) + نص (كلمات الملف اللي في المشروع)
+  const sc = P.map((p) => { const b = mzToks(p.name); if (!b.length) return 0; let k = 0; b.forEach((w) => { if (a.has(w) || (w.length >= 4 && [...a].some((x) => x.length >= 4 && (x.startsWith(w) || w.startsWith(x))))) k++; }); return 0.5 * k / b.length + 0.5 * Math.min(1, k / a.size); });
+  const best = Math.max(...sc); if (best < 0.5) return [];
+  const top = P.filter((_, i) => sc[i] >= best - 1e-9);
+  // نفس الاسم في كذا كتيبة = كلهم؛ أسماء مختلفة متعادلة = المستخدم يختار
+  return new Set(top.map((p) => mzNorm(p.name).replace(/\s+/g, ' ').trim())).size === 1 ? top.map((p) => p.id) : [];
+}
+async function mzBulk() {
+  const fi = pjEl('input'); fi.type = 'file'; fi.multiple = true; fi.accept = '.xlsx,.xlsm,.xls,.xlsb,.csv'; fi.hidden = true; document.body.appendChild(fi);
+  fi.onchange = async () => {
+    const files = [...fi.files]; fi.remove(); if (!files.length) return;
+    const m = qtMain('ربط شيتات الموازنات', hubHome);
+    const cd = pjEl('div', 'qcard'); cd.appendChild(pjEl('h3', '', files.length + ' ملف'));
+    cd.appendChild(pjEl('div', 'qhint', 'كل ملف متعلّم قدامه المشروع (أو المشاريع) اللي هيتربط بيها. راجع وعدّل، وبعدين «ربط الكل». المشروع اللي عنده شيت قبل كده الجديد هيحل مكانه.'));
+    m.appendChild(cd);
+    const { data: P } = await sb.from('mz_projects').select('id,name,battalion,sheet_path').order('sort_order');
+    const lab = (p) => p.name.replace(/\s+/g, ' ').trim() + (p.battalion ? ' — ك ' + p.battalion : '');
+    const rows = [];
+    for (const f of files) {
+      const title = await xlsxTitle(f);
+      let ids = mzMatch(f.name, P || []); const it = title ? mzMatch(f.name + ' ' + title, P || []) : [];
+      if (it.length && (!ids.length || it.length < ids.length || !ids.every((x) => it.includes(x)))) ids = it.length <= ids.length || !ids.length ? it : ids;
+      const box = pjEl('div', 'qcard'); const h = pjEl('div', 'hrow'); h.append(pjEl('b', '', '📗 ' + f.name)); box.appendChild(h);
+      if (title) box.appendChild(pjEl('small', '', title.slice(0, 140)));
+      const chosen = new Set(ids), list = pjEl('div'), st = pjEl('div', 'qstat');
+      const draw = () => {
+        list.textContent = '';
+        if (!chosen.size) list.appendChild(pjEl('div', 'qwarn', '⚠️ ماعرفتش المشروع — اختاره من تحت'));
+        [...chosen].forEach((id) => { const p = P.find((x) => x.id === id); const c = pjEl('div', 'hsug'); const x = pjEl('button', 'qbtn', '✕'); x.type = 'button'; x.onclick = () => { chosen.delete(id); draw(); }; c.append(pjEl('span', '', '🔗 ' + lab(p) + (p.sheet_path ? ' (عنده شيت — هيتبدل)' : '')), x); list.appendChild(c); });
+        const sel = pjEl('select'); sel.style.cssText = 'max-width:100%;padding:6px;border-radius:8px;font:inherit;background:transparent;color:inherit;margin-top:6px';
+        const o0 = pjEl('option', '', '+ ضيف مشروع…'); o0.value = ''; sel.appendChild(o0);
+        P.filter((p) => !chosen.has(p.id)).forEach((p) => { const o = pjEl('option', '', lab(p)); o.value = p.id; sel.appendChild(o); });
+        sel.onchange = () => { if (sel.value) { chosen.add(+sel.value); draw(); } };
+        list.appendChild(sel);
+      };
+      draw(); box.append(list, st); m.appendChild(box);
+      rows.push({ f, chosen, st });
+    }
+    const foot = pjEl('div', 'qcard'); const go = pjEl('button', 'qbtn on', '🔗 ربط الكل'); go.type = 'button'; const fs = pjEl('div', 'qstat');
+    foot.append(go, fs); m.appendChild(foot);
+    go.onclick = async () => {
+      go.disabled = true; let ok = 0, bad = 0;
+      for (const r of rows) {
+        for (const id of r.chosen) {
+          const p = P.find((x) => x.id === id);
+          spinTo(r.st, 'بيرفع لـ ' + lab(p) + '…');
+          const ext = (r.f.name.match(/\.(xlsx|xlsm|xls|xlsb|csv)$/i) || [0, 'xlsx'])[1].toLowerCase(), path = id + '/' + Date.now() + '.' + ext;
+          const up = await sb.storage.from('mz').upload(path, r.f, { contentType: r.f.type || 'application/octet-stream' });
+          if (up.error) { bad++; r.st.textContent = '⚠️ تعذّر الرفع لـ ' + lab(p) + ': ' + up.error.message; continue; }
+          const { error } = await sb.from('mz_projects').update({ sheet_path: path, sheet_name: r.f.name }).eq('id', id);
+          if (error) { bad++; await sb.storage.from('mz').remove([path]); r.st.textContent = '⚠️ تعذّر ربط ' + lab(p); continue; }
+          if (p.sheet_path && p.sheet_path !== path) await sb.storage.from('mz').remove([p.sheet_path]);
+          p.sheet_path = path; ok++;
+        }
+        if (r.chosen.size && !/⚠️/.test(r.st.textContent)) r.st.textContent = '✅ اتربط بـ ' + r.chosen.size + ' مشروع';
+      }
+      fs.textContent = 'اتربط ' + ok + (bad ? ' — وفيه ' + bad + ' ماتربطش' : '') + '. افتح الموازنات وهتلاقي زرار «فتح الشيت».';
+      go.disabled = false;
+    };
+  };
+  fi.click();
+}
+async function hubNew() {
+  const v = await qtForm('مشروع جديد', 'بعد الإنشاء تقدر تربطه بالحصر والموازنة وموقف المشروع', [{ k: 'name', label: 'اسم المشروع' }], 'إنشاء');
+  if (!v || !String(v.name || '').trim()) return;
+  const name = v.name.trim(); let qt_id = null;
+  if (IS_QT) { const { data } = await sb.from('qt_projects').insert({ name }).select('id').single(); qt_id = data ? data.id : null; }
+  const { data: h, error } = await sb.from('hub_projects').insert({ name, qt_id, est_q: name }).select('*').single();
+  if (error) return alert('تعذّر إنشاء المشروع');
+  hubOpen(h.id);
+}
+async function hubOpen(id, tab) {
+  const m = qtMain('المشاريع', hubHome); m.appendChild(pjEl('div', 'qempty', 'جاري التحميل…'));
+  const { data: h } = await sb.from('hub_projects').select('*').eq('id', id).single();
+  if (!h) { m.textContent = ''; m.appendChild(pjEl('div', 'qempty', 'تعذّر تحميل المشروع.')); return; }
+  const none = Promise.resolve({ data: null });
+  const [qp, qi, pp, mz, es] = await Promise.all([
+    h.qt_id && IS_QT ? sb.from('qt_projects').select('*').eq('id', h.qt_id).maybeSingle() : none,
+    h.qt_id && IS_QT ? sb.from('qt_items').select('id,item,unit,mode,qty,file_name,file_path,sort,created_at').eq('project_id', h.qt_id).order('sort').order('created_at') : none,
+    h.pa_id ? sb.from('pa_projects').select('id,name,items,basics,updated_at').eq('id', h.pa_id).maybeSingle() : none,
+    h.mz_id ? sb.from('mz_projects').select('*').eq('id', h.mz_id).maybeSingle() : none,
+    sb.rpc('hub_estimates', { q: h.est_q || h.name }),
+  ]);
+  HUB.cur = { h, qp: qp.data, qi: qi.data || [], pp: pp.data, mz: mz.data, es: es.data || [] };
+  if (tab) HUB.tab = tab;
+  hubRender();
+}
+function hubRender() {
+  const { h, qi, pp, mz, es } = HUB.cur;
+  const m = qtMain(h.name, hubHome);
+  const hero = pjEl('div', 'qhero'), hl = pjEl('div');
+  hl.append(pjEl('span', 'chip', 'مشروع'), pjEl('h2', '', h.name));
+  const hb = pjEl('div', 'hb');
+  const ln = pjEl('button', 'qbtn', '🔗 الربط والاسم'); ln.type = 'button'; ln.onclick = hubLink;
+  const dl = pjEl('button', 'qbtn danger', 'شيله من المشاريع'); dl.type = 'button'; dl.title = 'بيشيل التجميع بس — الحصر والموازنة والمقايسات زي ما هم';
+  dl.onclick = async () => { if (!confirm('تشيل «' + h.name + '» من المشاريع؟ (الحصر والموازنة مش هيتمسحوا)')) return; await sb.from('hub_projects').delete().eq('id', h.id); hubHome(); };
+  hb.append(ln, dl); hero.append(hl, hb); m.appendChild(hero);
+  const nb = pp ? (pp.items || []).length : null;
+  const st = pjEl('div', 'hstats');
+  const stat = (t, v, tab) => { const x = pjEl('div', 'hstat'); x.append(pjEl('small', '', t), pjEl('b', '', String(v))); x.onclick = () => { HUB.tab = tab; hubRender(); }; st.appendChild(x); };
+  if (IS_QT) { stat('اللوح', h.qt_id ? new Set(qi.filter((x) => x.file_path).map((x) => x.file_path)).size : '—', 'qt'); stat('بنود الحصر', h.qt_id ? qi.length : '—', 'qt'); }
+  stat('بنود الموازنة', nb == null ? '—' : nb, 'pa');
+  stat('المقايسات', es.length, 'est');
+  stat('إجمالي الموازنة (شامل)', mz && mz.total_incl != null ? hubNum(mz.total_incl) : '—', 'mz');
+  m.appendChild(st);
+  const tabs = pjEl('div', 'qtabs');
+  const T = [IS_QT && ['qt', 'اللوح والكميات'], ['pa', 'التحليل والموازنة'], ['est', 'المقايسات'], ['mz', 'موقف المشروع'], ['rep', 'التقارير']].filter(Boolean);
+  if (!T.some(([k]) => k === HUB.tab)) HUB.tab = T[0][0];
+  T.forEach(([k, t]) => { const b = pjEl('button', HUB.tab === k ? 'on' : '', t); b.type = 'button'; b.onclick = () => { HUB.tab = k; hubRender(); }; tabs.appendChild(b); });
+  m.appendChild(tabs);
+  const cd = pjEl('div', 'qcard'); m.appendChild(cd);
+  ({ qt: hubQT, pa: hubPA, est: hubEst, mz: hubMZ, rep: hubRep })[HUB.tab](cd);
+}
+
+// ===== التقارير: فحص التقرير — سكان حقيقي ولا متعدل (فوتوشوب/محرر PDF) =====
+// مؤشرات بس مش حكم نهائي: بيانات الملف (البرنامج اللي عمله وتواريخه)، تعديلات بعد الحفظ، صور ملزوقة، وتحليل مستوى الخطأ (ELA) للصور
+const REP_SCAN = /canon|hp ?scan|hewlett|xerox|ricoh|konica|kyocera|epson|brother|scansnap|fujitsu|sharp|toshiba|lexmark|samsung|naps2|scanner|twain|wia/i;
+const REP_PHONE = /camscanner|adobe scan|microsoft lens|office lens|genius scan|tinyscanner|clear ?scan|vflat/i;
+const REP_EDIT = /photoshop|illustrator|gimp|paint\.net|pixlr|photopea|canva|corel|affinity|snapseed|picsart/i;
+const REP_PDFED = /sejda|pdfescape|ilovepdf|smallpdf|pdf-?xchange|nitro|pdfelement|wondershare|foxit phantom|pdf ?editor|soda pdf|pdffiller|dochub|pdf24|pdfcandy/i;
+const REP_DOC = /microsoft.*word|word for|libreoffice|openoffice|google docs|wps|excel|powerpoint|autocad/i;
+async function repAnalyze(file) {
+  const buf = new Uint8Array(await file.arrayBuffer()), n = file.name.toLowerCase(), S = [], add = (lv, t) => S.push({ lv, t }), meta = {};
+  const latin = (a, b) => { let o = ''; for (let i = a; i < b; i++) o += String.fromCharCode(buf[i]); return o; };
+  const imgs = [];
+  const isPdf = buf[0] === 0x25 && buf[1] === 0x50, isJpg = buf[0] === 0xff && buf[1] === 0xd8, isPng = buf[0] === 0x89 && buf[1] === 0x50;
+  const softCheck = (sw, where) => {
+    if (!sw) return;
+    if (REP_EDIT.test(sw)) add('bad', '⛔ ' + where + ' معمول/متعدل ببرنامج تعديل صور: «' + sw + '»');
+    else if (REP_PDFED.test(sw)) add('bad', '⛔ ' + where + ' متعدل ببرنامج تعديل PDF: «' + sw + '»');
+    else if (REP_DOC.test(sw)) add('warn', '⚠️ ' + where + ' طالع من برنامج كتابة (' + sw + ') — مش سكان');
+    else if (REP_SCAN.test(sw)) add('ok', '✅ ' + where + ' طالع من جهاز سكانر: «' + sw + '»');
+    else if (REP_PHONE.test(sw)) add('warn', '⚠️ ' + where + ' متصور بتطبيق موبايل: «' + sw + '»');
+    else add('info', 'ℹ️ ' + where + ' — البرنامج: «' + sw + '»');
+  };
+  if (isPdf) {
+    meta.type = 'PDF'; const t = latin(0, buf.length);
+    const g = (k) => { const m = new RegExp('/' + k + '\\s*\\(([^)]{0,200})\\)').exec(t); return m ? m[1] : null; };
+    const xmp = (k) => { const m = new RegExp('<' + k + '>([^<]{0,200})</' + k + '>').exec(t) || new RegExp(k + '="([^"]{0,200})"').exec(t); return m ? m[1] : null; };
+    meta.producer = g('Producer') || xmp('pdf:Producer'); meta.creator = g('Creator') || xmp('xmp:CreatorTool');
+    const pd = (v) => { const m = /D:(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?/.exec(v || ''); return m ? m[1] + '-' + m[2] + '-' + m[3] + (m[4] ? ' ' + m[4] + ':' + (m[5] || '00') : '') : null; };
+    meta.created = pd(g('CreationDate')) || (xmp('xmp:CreateDate') || '').slice(0, 16) || null; meta.modified = pd(g('ModDate')) || (xmp('xmp:ModifyDate') || '').slice(0, 16) || null;
+    softCheck(meta.creator, 'الملف'); if (meta.producer !== meta.creator) softCheck(meta.producer, 'الـ PDF');
+    if (/photoshop/i.test(t) && !REP_EDIT.test((meta.creator || '') + (meta.producer || ''))) add('bad', '⛔ جوه الملف آثار فوتوشوب (Photoshop) في بيانات الصور');
+    const eofs = (t.match(/%%EOF/g) || []).length; meta.saves = eofs;
+    if (eofs > 1) add('warn', '⚠️ الملف اتحفظ ' + eofs + ' مرات (اتعدل بعد ما اتعمل) — السكان العادي بيتحفظ مرة واحدة');
+    if (meta.created && meta.modified && meta.created.slice(0, 16) !== meta.modified.slice(0, 16)) add('warn', '⚠️ تاريخ التعديل (' + meta.modified + ') غير تاريخ الإنشاء (' + meta.created + ')');
+    const pages = (t.match(/\/Type\s*\/Page[^s]/g) || []).length, nImg = (t.match(/\/Subtype\s*\/Image/g) || []).length, nFont = (t.match(/\/Type\s*\/Font/g) || []).length;
+    const nAnn = (t.match(/\/Subtype\s*\/(FreeText|Stamp|Square|Ink|Widget)/g) || []).length; meta.pages = pages; meta.images = nImg; meta.fonts = nFont;
+    if (nImg && !nFont) add('ok', '✅ الصفحات صور بس من غير كتابة (شكل السكان الطبيعي)');
+    if (nImg && nFont) add('warn', '⚠️ فيه كتابة مكتوبة على الكمبيوتر (' + nFont + ' خط) فوق صور السكان — ممكن تكون اتضافت بعد السكان');
+    if (!nImg && nFont) add('warn', '⚠️ الملف كله كتابة كمبيوتر ومفيش ولا صورة — ده مش سكان');
+    if (pages && nImg > pages * 1.5) add('warn', '⚠️ فيه ' + nImg + ' صورة في ' + pages + ' صفحة — ممكن أجزاء اتلزقت على الصفحة');
+    if (nAnn) add('warn', '⚠️ فيه ' + nAnn + ' إضافة فوق الصفحة (ختم/نص/توقيع اتحط بعد كده)');
+    // صور JPEG جوه الـ PDF للتحليل
+    const re = /\/Filter\s*\/DCTDecode[\s\S]{0,400}?stream\r?\n/g; let m;
+    while ((m = re.exec(t)) && imgs.length < 6) { const st = m.index + m[0].length; let e = st; while (e < buf.length - 1 && !(buf[e] === 0xff && buf[e + 1] === 0xd9)) e++; if (e - st > 5000) imgs.push(buf.slice(st, e + 2)); }
+  } else if (isJpg || isPng) {
+    meta.type = isJpg ? 'JPG' : 'PNG';
+    if (isJpg) {
+      let i = 2;
+      while (i < buf.length - 4 && buf[i] === 0xff) {
+        const mk = buf[i + 1], ln = (buf[i + 2] << 8) | buf[i + 3]; const seg = latin(i + 4, Math.min(i + 2 + ln, buf.length));
+        if (mk === 0xe1 && seg.startsWith('Exif')) { const sw = /(Adobe Photoshop[^\0]{0,40}|GIMP[^\0]{0,20}|Snapseed|Picsart|Canva)/.exec(seg); if (sw) meta.software = sw[1]; const mm = /(Canon|NIKON|SONY|samsung|Apple|HUAWEI|Xiaomi|OPPO|vivo|realme|HP|EPSON|RICOH)[^\0]{0,30}/i.exec(seg); if (mm) meta.device = mm[0]; const dt = /(\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2})/.exec(seg); if (dt) meta.date = dt[1]; }
+        if (mk === 0xe1 && seg.startsWith('http://ns.adobe.com/xap')) { const ct = /CreatorTool(?:>|=")([^<"]{0,80})/.exec(seg); if (ct) meta.software = meta.software || ct[1]; if (/photoshop:History|stEvt:action="saved"/.test(seg)) meta.history = true; }
+        if (mk === 0xed && /Photoshop 3\.0/.test(seg)) meta.ps = true;
+        if (mk === 0xda) break; i += 2 + ln;
+      }
+      imgs.push(buf);
+    } else { const t = latin(0, Math.min(buf.length, 200000)); const sw = /tEXtSoftware\0([^\0]{0,60})/.exec(t) || /CreatorTool(?:>|=")([^<"]{0,80})/.exec(t); if (sw) meta.software = sw[1]; imgs.push(buf); }
+    softCheck(meta.software, 'الصورة');
+    if (meta.ps) add('bad', '⛔ الصورة فيها بيانات فوتوشوب (Photoshop 3.0)');
+    if (meta.history) add('bad', '⛔ الصورة فيها سجل تعديلات (اتفتحت واتحفظت في برنامج تعديل)');
+    if (meta.device) add('info', 'ℹ️ الجهاز اللي صورها: ' + meta.device + (meta.date ? ' — ' + meta.date : ''));
+    if (!meta.software && !meta.device && isJpg) add('info', 'ℹ️ الصورة مفيهاش أي بيانات (اتشالت أو اتبعتت على واتساب) — المؤشرات بتعتمد على تحليل الصورة بس');
+  } else { add('warn', 'الملف لازم يكون PDF أو صورة (JPG/PNG)'); return { meta, signs: S, ela: [] }; }
+  // تحليل مستوى الخطأ (ELA): الأجزاء المتعدلة بتبان أفتح/مختلفة عن باقي الصورة
+  const ela = [];
+  for (const b of imgs.slice(0, 4)) {
+    try {
+      const bm = await createImageBitmap(new Blob([b])); const sc = Math.min(1, 1400 / Math.max(bm.width, bm.height)), W = Math.round(bm.width * sc), H = Math.round(bm.height * sc);
+      const c1 = document.createElement('canvas'); c1.width = W; c1.height = H; const x1 = c1.getContext('2d'); x1.drawImage(bm, 0, 0, W, H);
+      const a = x1.getImageData(0, 0, W, H);
+      const re2 = await createImageBitmap(await new Promise((r) => c1.toBlob(r, 'image/jpeg', 0.9)));
+      const c2 = document.createElement('canvas'); c2.width = W; c2.height = H; const x2 = c2.getContext('2d'); x2.drawImage(re2, 0, 0); const bb = x2.getImageData(0, 0, W, H);
+      const o = x2.createImageData(W, H); const cell = 16, gw = Math.ceil(W / cell), gh = Math.ceil(H / cell), sum = new Float64Array(gw * gh), cnt = new Float64Array(gw * gh);
+      for (let k = 0; k < a.data.length; k += 4) { const d = (Math.abs(a.data[k] - bb.data[k]) + Math.abs(a.data[k + 1] - bb.data[k + 1]) + Math.abs(a.data[k + 2] - bb.data[k + 2])) / 3; const v = Math.min(255, d * 18); o.data[k] = v; o.data[k + 1] = v * 0.6; o.data[k + 2] = 255 - v; o.data[k + 3] = 255; const px = (k / 4) % W, py = Math.floor(k / 4 / W), gi = Math.floor(py / cell) * gw + Math.floor(px / cell); sum[gi] += d; cnt[gi]++; }
+      x2.putImageData(o, 0, 0);
+      const av = Array.from(sum, (v, i) => v / (cnt[i] || 1)).filter((v) => v > 0.05).sort((p, q) => p - q), md = av[av.length >> 1] || 0, hi = av.filter((v) => v > md * 4 + 1.5).length / (av.length || 1);
+      ela.push({ url: c2.toDataURL('image/jpeg', 0.8), hi });
+    } catch (e) { /* صيغة مش مدعومة */ }
+  }
+  if (ela.some((e) => e.hi > 0.03 && e.hi < 0.35)) add('warn', '⚠️ تحليل الصورة (ELA): فيه أجزاء بتختلف عن باقي الصفحة — بص على الصورة تحت، الأماكن الفاتحة/البرتقالي المتجمعة ممكن تكون متعدلة');
+  else if (ela.length) add('ok', '✅ تحليل الصورة (ELA): مفيش أجزاء شاذة واضحة');
+  return { meta, signs: S, ela };
+}
+function hubRep(cd) {
+  const { h } = HUB.cur;
+  cd.appendChild(pjEl('div', 'qhint', 'ارفع التقرير (PDF أو صورة) وأنا أفحصه: هل هو سكان حقيقي ولا معمول/متعدل على الكمبيوتر (فوتوشوب أو محرر PDF). دي مؤشرات قوية بس مش حكم نهائي — الأماكن المشكوك فيها بتبان على الصورة.'));
+  const r = pjEl('div', 'hrow'), fi = pjEl('input'); fi.type = 'file'; fi.accept = '.pdf,.jpg,.jpeg,.png'; r.appendChild(fi); cd.appendChild(r);
+  const res = pjEl('div'); cd.appendChild(res); const hist = pjEl('div'); cd.appendChild(hist);
+  const show = (box, nm, R) => {
+    const bad = R.signs.filter((x) => x.lv === 'bad').length, warn = R.signs.filter((x) => x.lv === 'warn').length;
+    const v = bad ? ['bad', '⛔ مضروب غالباً — فيه علامات تعديل واضحة'] : warn >= 2 ? ['warn', '⚠️ مشكوك فيه — محتاج مراجعة'] : warn ? ['warn', '⚠️ فيه ملاحظة — راجعها'] : ['ok', '✅ مفيش علامات تعديل — شكله سكان حقيقي'];
+    const c = pjEl('div', 'qinsok ' + (v[0] === 'bad' ? 'bad' : v[0] === 'warn' ? 'warn' : '')); c.append(pjEl('b', '', nm + ': ' + v[1]));
+    const m = R.meta || {}; c.appendChild(pjEl('div', 'qhint', [m.type, m.creator && 'المصدر: ' + m.creator, m.producer && m.producer !== m.creator && 'الـ PDF: ' + m.producer, m.software && 'البرنامج: ' + m.software, m.created && 'اتعمل: ' + m.created, m.modified && 'اتعدل: ' + m.modified, m.pages && m.pages + ' صفحة'].filter(Boolean).join(' · ')));
+    R.signs.forEach((sg) => c.appendChild(pjEl('div', '', sg.t)));
+    (R.ela || []).forEach((e) => { const im = document.createElement('img'); im.src = e.url; im.style.cssText = 'max-width:100%;border-radius:8px;margin-top:6px'; im.title = 'تحليل ELA: الأزرق = طبيعي، الفاتح/البرتقالي المتجمع = ممكن متعدل'; c.appendChild(im); });
+    box.appendChild(c);
+  };
+  fi.onchange = async () => {
+    const f = fi.files[0]; if (!f) return; res.innerHTML = '<span class="spin"></span> بيفحص التقرير…';
+    let R; try { R = await repAnalyze(f); } catch (e) { res.textContent = 'تعذّر فحص الملف'; return; }
+    res.textContent = ''; show(res, f.name, R);
+    await sb.from('hub_reports').insert({ hub_id: h.id, name: f.name, result: { meta: R.meta, signs: R.signs } });
+  };
+  (async () => {
+    const { data } = await sb.from('hub_reports').select('name,result,created_at').eq('hub_id', h.id).order('created_at', { ascending: false }).limit(30);
+    if (data && data.length) { hist.appendChild(pjEl('h3', '', 'التقارير اللي اتفحصت قبل كده')); data.forEach((x) => show(hist, x.name + ' (' + new Date(x.created_at).toLocaleDateString('ar-EG') + ')', { ...x.result, ela: [] })); }
+  })();
+}
+function hubNone(cd, txt, btn, fn) { cd.appendChild(pjEl('div', 'qempty', txt)); if (btn) { const b = pjEl('button', 'qbtn on', btn); b.type = 'button'; b.onclick = fn; cd.appendChild(b); } }
+function hubQT(cd) {
+  const { h, qp, qi } = HUB.cur;
+  if (!h.qt_id || !qp) return hubNone(cd, 'المشروع مش مربوط بمشروع حصر كميات.', '🔗 اربطه', hubLink);
+  const r = pjEl('div', 'hrow'); const op = pjEl('button', 'qbtn on', 'فتح في حصر الكميات ←'); op.type = 'button'; op.onclick = () => qtOpen(qp.id);
+  r.appendChild(op); cd.appendChild(r);
+  if (!qi.length) return cd.appendChild(pjEl('div', 'qempty', 'لسه مفيش لوح في الحصر.'));
+  cd.appendChild(hubTable(['البند', 'الكمية', 'الوحدة', 'اللوحة'], qi.map((x) => {
+    const tr = pjEl('tr'); tr.append(pjEl('td', '', x.item), pjEl('td', 'n', hubNum(x.qty, 2)), pjEl('td', '', x.unit || ''));
+    const fd = pjEl('td');
+    if (x.file_path) {
+      const a = pjEl('button', 'hlink', x.file_name || 'اللوحة'); a.type = 'button'; a.title = 'تنزيل اللوحة';
+      a.onclick = () => qtDownload(x.file_path, x.file_name);
+      fd.appendChild(a);
+    } else fd.textContent = x.mode === 'manual' ? 'يدوي' : '—';
+    tr.appendChild(fd); return tr;
+  })));
+}
+// موازنة المشروع اللي في تاب الموازنات (الشيت نفسه)، جوه البوابة
+const ovOpen = (id) => { const e = $(id); return !!e && !e.classList.contains('hidden'); };
+function hubOpenMZ(id) {
+  const i = APPS.findIndex((x) => /mowaznat/.test(x.href)); if (i < 0) return;
+  if (ovOpen('qt')) closeQT(); if (ovOpen('pa')) closePA();
+  openApp(i, false, 'open=' + encodeURIComponent(id));
+}
+async function hubOpenPA(view) {
+  const { pp } = HUB.cur; if (!pp) return;
+  closeQT(); await openPA(); if (!PAE) return; await pjOpen(pp.id);
+  if (view === 'pa') { try { const its = paItems(); if (its.length) paShow(its[0]); } catch (e) { /* */ } }
+}
+function hubPA(cd) {
+  const { h, qp, pp, mz } = HUB.cur;
+  // «فتح الموازنة» = الموازنة اللي في تاب الموازنات (مش اللي اتعملت من الحصر)
+  const top = pjEl('div', 'hrow');
+  if (mz) { const m = pjEl('button', 'qbtn on', mz.sheet_path ? 'فتح الموازنة ←' : 'فتح المشروع في الموازنات ←'); m.type = 'button'; m.onclick = () => hubOpenMZ(mz.id); top.appendChild(m); }
+  else { const l = pjEl('button', 'qbtn', '🔗 اربطه بمشروع في تاب الموازنات'); l.type = 'button'; l.onclick = hubLink; top.appendChild(l); }
+  cd.appendChild(top);
+  if (mz && !mz.sheet_path) cd.appendChild(pjEl('div', 'qhint', 'المشروع ده لسه ملوش شيت موازنة مرفوع في تاب الموازنات.'));
+  cd.appendChild(pjEl('h3', '', 'موازنة الحصر وتحليل الأسعار'));
+  if (!h.pa_id || !pp) {
+    hubNone(cd, 'المشروع لسه ملوش تحليل أسعار وموازنة من الحصر.');
+    const r = pjEl('div', 'hrow');
+    if (qp && IS_QT) { const b = pjEl('button', 'qbtn on', '💰 اعمل الموازنة من الحصر'); b.type = 'button'; b.onclick = async () => { await qtOpen(qp.id); qtBudget(); }; r.appendChild(b); }
+    const l = pjEl('button', 'qbtn', '🔗 اربطه بموازنة موجودة'); l.type = 'button'; l.onclick = hubLink; r.appendChild(l);
+    cd.appendChild(r); return;
+  }
+  const r = pjEl('div', 'hrow');
+  const b1 = pjEl('button', 'qbtn', 'فتح موازنة الحصر ←'); b1.type = 'button'; b1.onclick = () => hubOpenPA('boq');
+  const b2 = pjEl('button', 'qbtn', 'فتح تحليل الأسعار ←'); b2.type = 'button'; b2.onclick = () => hubOpenPA('pa');
+  r.append(b1, b2); cd.appendChild(r);
+  const kv = pjEl('div', 'hkv'); const add = (k, v) => kv.append(pjEl('span', '', k), pjEl('b', '', v));
+  add('اسم الموازنة', pp.name); add('عدد البنود', String((pp.items || []).length));
+  add('آخر تعديل', new Date(pp.updated_at).toLocaleString('ar-EG'));
+  cd.appendChild(kv);
+}
+function hubEst(cd) {
+  const { h, es } = HUB.cur;
+  const r = pjEl('div', 'hrow'); const inp = pjEl('input'); inp.type = 'text'; inp.value = h.est_q || h.name;
+  inp.style.cssText = 'flex:1;min-width:180px;padding:8px 10px;border-radius:10px;border:1px solid var(--bd,#cbd5e1);font:inherit;background:transparent;color:inherit';
+  const b = pjEl('button', 'qbtn on', 'بحث وحفظ'); b.type = 'button';
+  b.onclick = async () => { const q = inp.value.trim(); if (!q) return; await sb.from('hub_projects').update({ est_q: q }).eq('id', h.id); hubOpen(h.id, 'est'); };
+  inp.onkeydown = (e) => { if (e.key === 'Enter') b.click(); };
+  r.append(pjEl('span', '', 'كلمة البحث في اسم المشروع:'), inp, b); cd.appendChild(r);
+  if (!es.length) return cd.appendChild(pjEl('div', 'qempty', 'مفيش مقايسات بالاسم ده. جرّب كلمة أقصر (جزء مميز من اسم المشروع).'));
+  cd.appendChild(hubTable(['م', 'الشركة', 'المشروع', 'الكتيبة', 'التاريخ'], es.map((x, i) => {
+    const tr = pjEl('tr'); tr.append(pjEl('td', '', String(i + 1)), pjEl('td', '', x.company || ''), pjEl('td', '', x.project || ''), pjEl('td', '', x.battalion || ''), pjEl('td', 'n', x.d || '')); return tr;
+  })));
+}
+function hubMZ(cd) {
+  const { h, mz } = HUB.cur;
+  if (!h.mz_id || !mz) return hubNone(cd, 'المشروع مش مربوط بمشروع في الموازنات (موقف المشاريع).', '🔗 اربطه', hubLink);
+  const kv = pjEl('div', 'hkv'); const add = (k, v) => { if (v != null && v !== '') kv.append(pjEl('span', '', k), pjEl('b', '', String(v))); };
+  add('اسم المشروع', mz.name); add('القطاع', mz.sector); add('الكتيبة', mz.battalion); add('المراجع', mz.reviewer); add('التسعير', mz.pricing_by);
+  add('موقف اللوحات', mz.st_drawings); add('موقف الموازنة', mz.st_budget); add('موقف العقود', mz.st_contracts); add('موقف الذاتي', mz.st_self);
+  add('حالة الموازنة', mz.budget_status); add('إجمالي شامل', mz.total_incl != null ? hubNum(mz.total_incl) : null); add('إجمالي غير شامل', mz.total_excl != null ? hubNum(mz.total_excl) : null);
+  add('متوقف على', mz.blocked_on); add('الإجراء المتخذ', mz.action_taken); add('ملاحظات', mz.notes);
+  cd.appendChild(kv);
+  const r = pjEl('div', 'hrow'); r.style.marginTop = '14px';
+  if (mz.sheet_path) { const s1 = pjEl('button', 'qbtn on', 'XLS فتح شيت الموازنة'); s1.type = 'button'; s1.onclick = () => hubOpenMZ(mz.id); r.appendChild(s1); }
+  const go = pjEl('button', 'qbtn', 'فتح في الموازنات ←'); go.type = 'button'; go.onclick = () => { const k = APPS.findIndex((x) => /mowaznat/.test(x.href)); if (k >= 0) { if (ovOpen('qt')) closeQT(); if (ovOpen('pa')) closePA(); openApp(k); } }; r.appendChild(go);
+  cd.appendChild(r);
+}
+async function hubLink() {
+  const { h } = HUB.cur;
+  const [{ data: qps }, { data: pps }, { data: mzs }] = await Promise.all([
+    IS_QT ? sb.from('qt_projects').select('id,name').order('updated_at', { ascending: false }) : Promise.resolve({ data: [] }),
+    sb.from('pa_projects').select('id,name').order('updated_at', { ascending: false }),
+    sb.from('mz_projects').select('id,name,battalion').order('sort_order'),
+  ]);
+  const NONE = '— مش مربوط —';
+  const opt = (rows, cur, lab) => { const c = (rows || []).find((r) => String(r.id) === String(cur)); return { options: [NONE].concat((rows || []).map(lab)), value: c ? lab(c) : NONE }; };
+  const qL = (r) => r.name, pL = (r) => r.name, mL = (r) => r.name + (r.battalion ? ' (ك ' + r.battalion + ')' : '') + ' #' + r.id;
+  const fields = [{ k: 'name', label: 'اسم المشروع', value: h.name }];
+  if (IS_QT) fields.push({ k: 'qt', label: 'مشروع حصر الكميات', ...opt(qps, h.qt_id, qL) });
+  fields.push({ k: 'pa', label: 'تحليل الأسعار والموازنة', ...opt(pps, h.pa_id, pL) });
+  fields.push({ k: 'mz', label: 'موقف المشروع (الموازنات)', ...opt(mzs, h.mz_id, mL) });
+  fields.push({ k: 'est', label: 'كلمة البحث في المقايسات', value: h.est_q || h.name });
+  const v = await qtForm('الربط والاسم', 'اختار من كل نظام المشروع اللي يخص «' + h.name + '»', fields, 'حفظ');
+  if (!v) return;
+  const pick = (rows, val, lab) => { const r = (rows || []).find((x) => lab(x) === val); return r ? r.id : null; };
+  const up = { name: String(v.name || h.name).trim() || h.name, pa_id: pick(pps, v.pa, pL), mz_id: pick(mzs, v.mz, mL), est_q: String(v.est || '').trim() || null };
+  if (IS_QT) up.qt_id = pick(qps, v.qt, qL);
+  const { error } = await sb.from('hub_projects').update(up).eq('id', h.id);
+  if (error) return alert('تعذّر الحفظ');
+  hubOpen(h.id);
+}
+$('qtBack').onclick = () => { if (history.state && history.state.qt) history.back(); else closeQT(); };
+addEventListener('popstate', (e) => { if (!(e.state && e.state.qt)) closeQT(); });
+
+
+/* ===== الشريط الجانبي: كل الأنظمة في مكان واحد ===== */
+(function () {
+  const side = $('side'), nav = $('sideNav');
+  const HOME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>';
+  let active = 'home';
+  const vis = (id) => $(id) && !$(id).classList.contains('hidden');
+  const closeAll = () => { if (vis('view')) closeApp(); if (vis('qt')) closeQT(); if (vis('pa')) closePA(); };
+  const icOf = (a) => { const i = a && a.querySelector('.ic'); return i ? i.innerHTML : ''; };
+  const build = () => {
+    nav.textContent = '';
+    const sec = (t) => nav.appendChild(pjEl('div', 'sbs', t));
+    const item = (k, t, ic, go, ext) => { const b = pjEl('button', 'sbi' + (k === active ? ' on' : '')); b.type = 'button'; b.dataset.k = k; const si = pjEl('span', 'si'); si.innerHTML = ic; b.append(si, pjEl('span', '', t)); if (ext) b.appendChild(pjEl('span', 'ext', '↗')); b.onclick = () => { document.body.classList.remove('sbopen'); go(); setActive(k); }; nav.appendChild(b); };
+    item('home', 'الرئيسية', HOME, closeAll);
+    const tools = [['hubCard', 'hub'], ['qtCard', 'qt'], ['paCard', 'pa']].filter(([id]) => !$(id).hidden);
+    if (tools.length) { sec('أدوات المكتب'); tools.forEach(([id, k]) => { const a = $(id); item(k, a.querySelector('h2').textContent, icOf(a), () => { closeAll(); a.click(); }); }); }
+    sec('الأنظمة');
+    const SH = { 'متابعة المقايسات': 'المقايسات', 'تحديد مواعيد المراجعة': 'المراجعة', 'موقف المشاريع في الاستشاري': 'الاستشاري' };
+    document.querySelectorAll('#apps [data-sso]').forEach((a, i) => item('app' + i, SH[a.querySelector('h2').textContent.trim()] || a.querySelector('h2').textContent, icOf(a), () => { if (vis('qt')) closeQT(); if (vis('pa')) closePA(); a.click(); }));
+  };
+  const setActive = (k) => { active = k; nav.querySelectorAll('.sbi').forEach((b) => b.classList.toggle('on', b.dataset.k === k)); };
+  // لما شاشة تتقفل من جوه (زرار رجوع) نرجّع «الرئيسية»
+  // القايمة بتعلّم الشاشة المفتوحة حتى لو اتفتحت من الكروت
+  const cur = () => vis('pa') ? 'pa' : vis('qt') ? (typeof QT_FROM !== 'undefined' && QT_FROM === 'hubCard' ? 'hub' : 'qt') : vis('view') ? 'app' + (typeof CUR === 'number' ? CUR : 0) : 'home';
+  let tmo = 0; new MutationObserver(() => { clearTimeout(tmo); tmo = setTimeout(() => { const k = cur(); if (k !== active) setActive(k); }, 50); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], childList: false });
+  new MutationObserver(() => { const k = cur(); if (k !== active) setActive(k); }).observe($('qtTitle'), { childList: true, characterData: true, subtree: true });
+  // الصلاحيات بتتحدد بعد الدخول (الكروت بتظهر/تستخبى) — نعيد بناء القايمة
+  ['hubCard', 'qtCard', 'paCard'].forEach((id) => new MutationObserver(build).observe($(id), { attributes: true, attributeFilter: ['hidden'] }));
+  const sync = () => {
+    const inn = document.body.classList.contains('in');
+    side.classList.toggle('hidden', !inn); document.body.classList.toggle('shell', inn);
+    const nm = $('uName').textContent || ''; $('sbName').textContent = nm; $('sbAv').textContent = (nm[0] || '؟').toUpperCase();
+    $('sbRole').textContent = typeof IS_ADMIN !== 'undefined' && IS_ADMIN ? 'مسؤول' : 'مستخدم';
+    $('sbReq').classList.toggle('hidden', $('reqBtn').classList.contains('hidden'));
+    const n = $('reqN'); $('sbReqN').textContent = n.textContent; $('sbReqN').classList.toggle('hidden', n.classList.contains('hidden'));
+  };
+  new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(sync).observe($('who'), { subtree: true, childList: true, characterData: true, attributes: true });
+  $('sbOut').onclick = () => $('out').click();
+  $('sbReq').onclick = () => $('reqBtn').click();
+  $('sbTg').onclick = () => document.body.classList.toggle('sbopen');
+  build(); sync();
+})();
+</script>
+<script id="contrast-fix">
+/* أي كلام فوق خلفية غامقة (الهيدر الأخضر وغيره) يبقى أبيض أوتوماتيك */
+(function(){
+  function rgb(str){var m=str&&str.match(/rgba?\(([^)]+)\)/);if(!m)return null;var p=m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat);if(p.length>3&&p[3]<0.5)return null;return p;}
+  function lum(p){var f=function(v){v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)};return 0.2126*f(p[0])+0.7152*f(p[1])+0.0722*f(p[2]);}
+  var memo=null;
+  function bgOf(el){
+    if(!el||el.nodeType!==1)return [255,255,255];
+    if(memo.has(el))return memo.get(el);
+    var cs=getComputedStyle(el),r=rgb(cs.backgroundColor);
+    if(!r){var bi=cs.backgroundImage;if(bi&&bi.indexOf('gradient')>=0)r=rgb(bi);}
+    if(!r)r=bgOf(el.parentElement);
+    memo.set(el,r);return r;
+  }
+  function hasText(el){for(var n=el.firstChild;n;n=n.nextSibling)if(n.nodeType===3&&n.nodeValue.trim())return true;return false;}
+  var busy=false;
+  function run(){
+    busy=false;if(!document.body||!document.body.classList.contains('shell'))return;
+    memo=new Map();    var els=document.body.querySelectorAll('*');
+    for(var i=0;i<els.length;i++){
+      var el=els[i];if(el.closest('svg,canvas,iframe'))continue;
+      var tag=el.tagName;var isInput=tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA';
+      if(isInput||!hasText(el))continue;
+      if(el.offsetParent===null&&getComputedStyle(el).position!=='fixed')continue;
+      var dark=lum(bgOf(el))<0.25;
+      if(dark){var c=rgb(getComputedStyle(el).color);if(c&&lum(c)<0.4){el.style.setProperty('color','#ffffff','important');el.dataset.cfx='1';}}
+      else if(el.dataset.cfx){el.style.removeProperty('color');delete el.dataset.cfx;}
+    }
+  }
+  function sched(){if(busy)return;busy=true;setTimeout(function(){requestAnimationFrame(run)},150);}
+  new MutationObserver(function(ms){for(var i=0;i<ms.length;i++){var t=ms[i].target;if(!(ms[i].type==='attributes'&&t.dataset&&t.dataset.cfx!==undefined&&ms[i].attributeName==='style')){sched();return;}}}).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style']});
+  window.addEventListener('load',sched);sched();
+})();
+</script>
+</body>
+</html>
