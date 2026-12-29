@@ -1,4 +1,4 @@
-/** طباعة شيت: بنعمل نسخة من الجدول في iframe مخفي ونطبعها على ورقة A3 على قد عرض الصفحة */
+/** طباعة شيت: بنعمل نسخة من الجدول في iframe مخفي ونطبعها على قد عرض الصفحة */
 export async function printSheet(src: HTMLElement, title: string, opt: { hdrH?: number; rhW?: number } = {}) {
   const box = src.cloneNode(true) as HTMLElement
   // من غير التحديد وعناوين الصفوف/الأعمدة بتاعة Excel
@@ -18,13 +18,13 @@ export async function printSheet(src: HTMLElement, title: string, opt: { hdrH?: 
   })
   const w = parseFloat(tb.style.width) || src.scrollWidth
   const land = w > 760
-  const pageW = land ? 1520 : 1055 // عرض A3 بعد الهوامش (px)
-  const zoom = Math.min(1.6, pageW / w) // الشيت الصغير بيكبر عشان يملا عرض الورقة
+  const pageW = land ? 1040 : 720 // عرض A4 بعد الهوامش (px)
+  const zoom = Math.min(1, pageW / w)
   const styles = [...document.querySelectorAll('style, link[rel="stylesheet"]')].map((x) => x.outerHTML).join('')
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
   const html = `<!doctype html><html dir="rtl"><head><meta charset="utf-8"><base href="${esc(location.href)}"><title>${esc(title)}</title>${styles}
 <style>
-@page{size:A3 ${land ? 'landscape' : 'portrait'};margin:8mm}
+@page{size:A4 ${land ? 'landscape' : 'portrait'};margin:8mm}
 html,body{background:#fff!important;margin:0;padding:0}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .pz{zoom:${zoom}}
