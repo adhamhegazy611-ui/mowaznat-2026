@@ -5,6 +5,7 @@ import { api } from '../lib/api'
 import { openPdf } from '../lib/files'
 import { viewSheet, openSheetEditable } from './SheetViewer'
 import { cropPdf } from './PdfCrop'
+import { printPdfA3 } from '../lib/printPdf'
 import { viewPriceAnalysis } from './PriceAnalysis'
 
 export type Pending = { id: number; k: FileKind; f: File }
@@ -21,6 +22,19 @@ export function openFile(f: ProjectFile, canDl: boolean) {
   if (f.k === 'pa') { viewPriceAnalysis(f.p, f.n, canDl); return Promise.resolve() }
   if (canDl) openSheetEditable(f.p, f.n); else viewSheet(f.p, f.n)
   return Promise.resolve()
+}
+
+/** زرار يطبع PDF الموازنة على A3 على طول */
+function PrintA3({ f, onErr }: { f: ProjectFile; onErr: (m: string) => void }) {
+  const [t, setT] = useState('')
+  return (
+    <button type="button" className="btn small no-print" disabled={!!t} title={'طباعة ' + f.n + ' على ورقة A3'} aria-label={'طباعة ' + f.n + ' على ورقة A3'}
+      style={{ whiteSpace: 'nowrap', height: 28 }}
+      onClick={(e) => {
+        e.preventDefault(); e.stopPropagation(); setT('⏳')
+        printPdfA3(f.p, f.n, (k, n) => setT(n > 1 ? `⏳ ${k}/${n}` : '⏳')).catch((x) => onErr('تعذّرت الطباعة: ' + (x as Error).message)).finally(() => setT(''))
+      }}>{t || '🖨️ A3'}</button>
+  )
 }
 
 let seq = 1
@@ -64,6 +78,7 @@ export default function FileList({ kind, files, pending, ro, setFiles, setPendin
               onClick={(e) => { e.preventDefault(); openFile(f, !ro).catch((x) => setErr((x as Error).message)) }}>
               <span className="fi">{K.tag}</span>{f.n}
             </a>
+            {kind === 'pdf' && <PrintA3 f={f} onErr={setErr} />}
             {!ro && kind === 'pdf' && <button type="button" className="btn small" title="قص" onClick={() => void crop(f)}>✂️</button>}
             {!ro && <button type="button" className="btn small" title="شيل الملف (لما تحفظ)" onClick={() => setFiles(files.filter((x) => x !== f))}>✕</button>}
           </span>
@@ -99,16 +114,20 @@ export function FilesChip({ kind, files, canDl, label, onErr }: { kind: FileKind
   if (!files.length) return null
   const go = (f: ProjectFile) => { setOpen(false); openFile(f, canDl).catch((x) => onErr((x as Error).message)) }
   return (
-    <span ref={ref} style={{ position: 'relative', display: 'inline-block' }}>
+    <span ref={ref} style={{ position: 'relative', display: 'inline-flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
       <a className={'file-link ' + K.cls} href="#" title={files.map((f) => f.n).join('\n')}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (files.length === 1) go(files[0]); else setOpen(!open) }}>
         <span className="fi">{K.tag}</span>{label}{files.length > 1 ? ' (' + files.length + ')' : ''}
       </a>
+      {kind === 'pdf' && files.length === 1 && <PrintA3 f={files[0]} onErr={onErr} />}
       {open && (
         <div onClick={(e) => e.stopPropagation()} style={{ position: 'absolute', zIndex: 50, top: '100%', insetInlineStart: 0, marginTop: 4, background: 'var(--card, #fff)', border: '1px solid var(--line, #dfe5e1)', borderRadius: 10, boxShadow: '0 6px 20px rgba(0,0,0,.15)', padding: 4, minWidth: 220, maxWidth: 360 }}>
           {files.map((f) => (
-            <a key={f.p} href="#" onClick={(e) => { e.preventDefault(); go(f) }}
-              style={{ display: 'block', padding: '6px 8px', borderRadius: 6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 13 }}>{f.n}</a>
+            <div key={f.p} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <a href="#" onClick={(e) => { e.preventDefault(); go(f) }}
+                style={{ flex: 1, minWidth: 0, display: 'block', padding: '6px 8px', borderRadius: 6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 13 }}>{f.n}</a>
+              {kind === 'pdf' && <PrintA3 f={f} onErr={onErr} />}
+            </div>
           ))}
         </div>
       )}
