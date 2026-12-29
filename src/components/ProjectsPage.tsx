@@ -206,25 +206,6 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
     return { background: COLOR_LIGHT[own] }
   }
 
-  // الطباعة A3 بالعرض: كل الأعمدة بتدخل في عرض الورقة. زراير الملفات والأعمدة الفاضية تمامًا مابتتطبعش عشان الخط يبقى أكبر
-  const noPrint = new Set(cols.filter((c) => c.kind === 'path' || (c.key !== 'sort_order' && c.key !== 'name' && rows.every((p) => { const v = p[c.key as keyof Project]; return v == null || String(v).trim() === '' }))).map((c) => c.key))
-  const prCls = (c: Column) => (noPrint.has(c.key) ? ' np' : '')
-  const prW = (c: Column) => (noPrint.has(c.key) ? 0 : Math.max(c.width, c.kind === 'mark' ? 76 : c.kind === 'int' ? 112 : 70))
-  const sumW = cols.reduce((a, c) => a + prW(c), 0)
-  const pz = Math.min(1.3, Math.max(0.7, 1510 / sumW))
-  const printCss = `@media print {
-    @page { size: A3 landscape; margin: 8mm; }
-    .sheet-wrap { width: 100% !important; box-shadow: none !important; }
-    table.pp-print { zoom: ${pz.toFixed(3)}; width: ${Math.floor(1510 / pz)}px !important; min-width: 0 !important; table-layout: fixed; border-collapse: collapse; }
-    table.pp-print .np { display: none !important; }
-    table.pp-print th, table.pp-print td { width: auto !important; min-width: 0 !important; max-width: none !important; white-space: normal !important; overflow-wrap: break-word; position: static !important; padding: 5px 6px !important; border: 1px solid #b9c0ba !important; box-shadow: none !important; }
-    table.pp-print tr { break-inside: avoid; }
-    table.pp-print tfoot { display: table-row-group; }
-    .page-head { margin: 0 0 8px !important; } .page-head h1, .page-head .sub { color: #111 !important; }
-    main > * { animation: none !important; }
-  ${cols.filter((c) => !noPrint.has(c.key)).map((c) => `table.pp-print col.pc-${c.key} { width: ${((100 * prW(c)) / sumW).toFixed(3)}% !important; min-width: 0 !important; }`).join(' ')}
-  }`
-
   return (
     <>
       <div className="page-head">
@@ -308,18 +289,17 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
         </div>
       )}
 
-      <style>{printCss}</style>
       <div className="sheet-wrap">
-        <table className="sheet pp-print">
+        <table className="sheet">
           <colgroup>
             {cols.map((c) => (
-              <col key={c.key} className={'pc-' + c.key + prCls(c)} style={{ width: c.width, minWidth: c.width }} />
+              <col key={c.key} style={{ width: c.width, minWidth: c.width }} />
             ))}
           </colgroup>
           <thead>
             <tr>
               {cols.map((c, i) => (
-                <th key={c.key} className={((i === 0 ? 'sticky-1' : c.key === 'name' ? 'sticky-2' : '') + prCls(c)).trim() || undefined} style={{ width: c.width, minWidth: c.width, maxWidth: c.width }}>
+                <th key={c.key} className={i === 0 ? 'sticky-1' : c.key === 'name' ? 'sticky-2' : undefined} style={{ width: c.width, minWidth: c.width, maxWidth: c.width }}>
                   <div className="th-inner">
                     <span className="lbl">{c.label}</span>
                     <button
@@ -354,7 +334,7 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
               <tr key={p.id} className={[canEdit ? '' : 'ro', p.colors?.name ? 'rc-' + p.colors.name : ''].filter(Boolean).join(' ') || undefined} onClick={() => { if (canEdit) setEditing(p) }}>
                 {cols.map((c, i) => {
                   const st = cellStyle(p, c)
-                  const cls = ['c-' + c.kind, i === 0 ? 'sticky-1' : c.key === 'name' ? 'sticky-2' : '', prCls(c).trim()]
+                  const cls = ['c-' + c.kind, i === 0 ? 'sticky-1' : c.key === 'name' ? 'sticky-2' : '']
                     .filter(Boolean)
                     .join(' ')
                   if (c.key === 'battalion') {
@@ -384,7 +364,7 @@ export default function ProjectsPage({ projects, reviewers, canEdit, isAdmin, to
           <tfoot>
             <tr>
               {cols.map((c, i) => (
-                <td key={c.key} className={((i === 0 ? 'sticky-1' : c.key === 'name' ? 'sticky-2' : '') + prCls(c)).trim() || undefined}>
+                <td key={c.key} className={i === 0 ? 'sticky-1' : c.key === 'name' ? 'sticky-2' : undefined}>
                   {footer(c, totals)}
                 </td>
               ))}
